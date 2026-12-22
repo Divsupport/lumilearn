@@ -1,0 +1,37 @@
+[project]
+name = "lumilearn"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "openai",
+    "pydantic",
+    "python-dotenv",
+    "numpy",
+    "starlette",
+    "uvicorn[standard]",
+    "python-multipart",
+    "psycopg[binary]",
+    "psycopg-pool",
+    "requests",
+    "pypdf",
+    "scikit-learn",
+    "sentence-transformers",
+    "torch",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+python_files = ["test_checks.py"]
+
+# on a server without a graphics card, use the small version of torch
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]

@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+backups/
+work/
+data/
+adapters/
+ai_log.csv
+labels.json
+rate_me.csv
+*.gz
+.DS_Store
