@@ -1,0 +1,17 @@
+question,page
+What are the numbers inside a model called?,1
+How does a language model make a long answer?,1
+Which part of the data is like the final exam?,2
+What happens if exam examples slip into the homework?,2
+What does it mean when the model is memorising?,3
+What number tells us how wrong the model is?,3
+What is the cheapest way to get better answers?,4
+Why would I put finished examples in my message to the model?,4
+How can a computer find a page about dogs when I write puppies?,5
+What is it called when we mix word search and meaning search?,5
+How do I let a model answer from my company's documents?,6
+What should the system say if it finds nothing useful?,6
+What does QLoRA do before training?,7
+Is it smart to teach changing facts with fine-tuning?,7
+Why does a loop need a limit?,8
+Who runs the tool that the model asks for?,8
