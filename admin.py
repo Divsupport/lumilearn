@@ -35,6 +35,31 @@ elif what == "people":                               # every member, and what th
         print(f'{u["email"]:35} {u["plan"]:5} last: {seen:12} {u["last_action"] or "-"}')
         if u["last_input"]:
             print(f'{"":35} last input: {u["last_input"][:80]}')
+elif what in ("leads", "leads-csv"):                # the "About you" answers of new members
+    import csv
+    import leads
+    rows = db.many(f"""SELECT u.email, u.plan, {", ".join("p." + f for f in leads.FIELDS)},
+                       p.created FROM profiles p JOIN users u ON u.id = p.user_id
+                       ORDER BY p.created DESC""")
+    if what == "leads-csv":                          # a file for Excel or Google Sheets
+        out = csv.writer(sys.stdout)
+        out.writerow(["email", "plan"] + leads.FIELDS + ["created"])
+        for r in rows:
+            out.writerow([r["email"], r["plan"]] + [r[f] for f in leads.FIELDS]
+                         + [f'{r["created"]:%Y-%m-%d %H:%M}'])
+    else:
+        print(f"{len(rows)} leads")
+        for r in rows:
+            print(f'\n{r["created"]:%d %b %Y}  {r["full_name"]} <{r["email"]}>  {r["plan"]}')
+            print(f'  {r["age_range"]} · {r["gender"]} · lives in {r["country"]} · born in '
+                  f'{r["birth_country"]} · origin {r["origin_country"]} · speaks {r["language"]}')
+            print(f'  {r["occupation"]} · {r["level"]} · {r["subject"]}')
+            print(f'  here to: {r["reason"]} · found us: {r["heard_from"]} · goal: {r["daily_goal"]}'
+                  f' · emails OK: {"yes" if r["news_ok"] else "no"}')
+elif what == "cleanups":                             # when old data was deleted (after 7 days)
+    for r in db.many("SELECT at, detail FROM activity WHERE action = 'cleanup' "
+                     "ORDER BY at DESC LIMIT 30"):
+        print(f'{r["at"]:%d %b %Y %H:%M}  {r["detail"]}')
 elif what == "history" and len(sys.argv) > 2:       # the diary of one member
     import track
     rows = db.many("SELECT * FROM activity WHERE email = %s ORDER BY at DESC LIMIT 50",

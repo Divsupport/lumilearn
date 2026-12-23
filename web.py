@@ -15,6 +15,7 @@ import auth
 import db
 import job
 import pay
+import leads
 import track
 
 # Free members: 3 uploads (quizzes) and 5 questions to Lumi a day. Premium (pro): no limit.
@@ -23,6 +24,10 @@ FREE_QUESTIONS = int(os.getenv("FREE_QUESTIONS_PER_DAY") or os.getenv("FREE_PER_
 EVERYBODY = int(os.getenv("ALL_PER_DAY") or 500)      # all FREE members together: guards your bill
 MAX_MB_FREE = int(os.getenv("MAX_MB_FREE") or 30)     # the biggest file for free members
 MAX_MB_PRO = int(os.getenv("MAX_MB_PRO") or 100)      # the biggest file for premium members
+# questions in ONE quiz (one upload). Free: 15. Premium: no 15 limit, only a big safety
+# number so one quiz cannot keep Lumi busy for hours. The server checks it, not the page.
+FREE_MAX_QUESTIONS = int(os.getenv("FREE_MAX_QUESTIONS") or 15)
+PRO_MAX_QUESTIONS = int(os.getenv("PRO_MAX_QUESTIONS") or 100)
 IDLE = int(os.getenv("IDLE_MINUTES") or 30)           # no clicks for 30 minutes = logged out
 OFFER_HOURS = int(os.getenv("OFFER_HOURS") or 2)      # new members: a cheaper first month
 SAFE_COOKIE = pay.SITE.startswith("https")
@@ -108,18 +113,22 @@ def logout(request):
 # ---------- jobs ----------
 
 def used_today(line, user_id=None, action=None):
-    """How many jobs today. Broken jobs do not count."""
-    sql = "SELECT count(*) AS n FROM jobs WHERE created >= date_trunc('day', now()) "
+    """For a member: how many jobs in their free set (since it started). Broken jobs do not count.
+    Without a member: how many jobs everybody sent today."""
     if user_id:
-        return line.execute(sql + "AND status <> 'failed' AND user_id = %s AND action = %s",
-                            (user_id, action)).fetchone()["n"]
-    return line.execute(sql).fetchone()["n"]
+        since = track.window(line, user_id, action)[0]
+        return line.execute("SELECT count(*) AS n FROM jobs WHERE created >= %s AND status <> 'failed' "
+                            "AND user_id = %s AND action = %s", (since, user_id, action)).fetchone()["n"]
+    return line.execute("SELECT count(*) AS n FROM jobs WHERE created >= date_trunc('day', now())"
+                        ).fetchone()["n"]
 
 
-def seconds_to_tomorrow(line):
-    """When the free uploads come back: at midnight (database time)."""
-    return int(line.execute("SELECT extract(epoch FROM date_trunc('day', now()) "
-                            "+ interval '1 day' - now()) AS s").fetchone()["s"])
+def wait_seconds(line, user_id, action):
+    """0 if the member still has some left. If not: seconds until the 24-hour clock ends."""
+    allowed = uploads_allowed(line, user_id) if action == "quiz" else questions_allowed(line, user_id)
+    if used_today(line, user_id, action) < allowed:
+        return 0
+    return track.start_wait(line, user_id, action)
 
 
 def uploads_allowed(line, user_id):
@@ -128,20 +137,21 @@ def uploads_allowed(line, user_id):
 
 
 def questions_allowed(line, user_id):
-    """5 free questions a day, plus the ones won by watching ads (1 ad = 1 question)."""
+    """5 free questions a day, plus the ones won by watching ads (3 ads = 1 question)."""
     return FREE_QUESTIONS + track.ads_today(line, user_id, "question")[1]
 
 
-def limit_reached(kind, line):
+def limit_reached(kind, line, user_id):
     """The 'you used your free ...' answer. The page shows a nice popup for it."""
     if kind == "uploads":
         text = (f"You used your {FREE_UPLOADS} free uploads for today. "
-                "Go Premium for unlimited uploads, or come back tomorrow.")
+                "Go Premium for unlimited uploads, or wait for the 24-hour timer.")
     else:
         text = (f"You asked your {FREE_QUESTIONS} free questions for today. "
-                "Go Premium for unlimited questions, or come back tomorrow.")
+                "Go Premium for unlimited questions, or wait for the 24-hour timer.")
     return JSONResponse({"error": text, "limit": kind,
-                         "tomorrow_in": seconds_to_tomorrow(line)}, 429)
+                         "tomorrow_in": wait_seconds(line, user_id,
+                                                     "quiz" if kind == "uploads" else "ask")}, 429)
 
 
 def me(request):
@@ -151,11 +161,13 @@ def me(request):
              "free": FREE_UPLOADS, "free_uploads": FREE_UPLOADS,
              "free_questions": FREE_QUESTIONS, "pro": "unlimited", "can_pay": pay.READY,
              "max_mb": MAX_MB_PRO, "max_mb_free": MAX_MB_FREE, "max_mb_pro": MAX_MB_PRO,
+             "free_max_questions": FREE_MAX_QUESTIONS, "pro_max_questions": PRO_MAX_QUESTIONS,
              "intro_price": job.INTRO_PRICE, "offer_hours": OFFER_HOURS,
              "google": auth.GOOGLE_READY, "idle_minutes": IDLE, "cards": hasattr(job, "CARDS")}
     if not user:
         return answer({"app": about, "user": None})
     uploads = questions = ads = all_uploads = all_questions = None   # None = unlimited (premium)
+    tomorrow_in = questions_in = 0                                    # the 24-hour clocks
     with db.pool.connection() as line:
         if user["plan"] != "pro":
             all_uploads = uploads_allowed(line, user["id"])
@@ -164,14 +176,17 @@ def me(request):
             questions = max(0, all_questions - used_today(line, user["id"], "ask"))
             ads = {"upload": track.ads_info(line, user["id"], "upload"),
                    "question": track.ads_info(line, user["id"], "question")}
-        tomorrow_in = seconds_to_tomorrow(line)
+            tomorrow_in = wait_seconds(line, user["id"], "quiz")
+            questions_in = wait_seconds(line, user["id"], "ask")
     return answer({"app": about, "user": {
         "email": user["email"], "plan": user["plan"], "google": user["google"],
         "left": uploads, "uploads_left": uploads, "questions_left": questions,
         "uploads_total": all_uploads, "questions_total": all_questions,
-        "tomorrow_in": tomorrow_in, "offer_left": offer_left(user), "ads": ads,
+        "tomorrow_in": tomorrow_in, "questions_in": questions_in, "offer_left": offer_left(user), "ads": ads,
         "remember": track.remember(user),
-        "max_mb": MAX_MB_PRO if user["plan"] == "pro" else MAX_MB_FREE}})
+        "ask_profile": user.get("ask_profile", False),          # new member: show "About you" once
+        "max_mb": MAX_MB_PRO if user["plan"] == "pro" else MAX_MB_FREE,
+        "max_questions": PRO_MAX_QUESTIONS if user["plan"] == "pro" else FREE_MAX_QUESTIONS}})
 
 
 def offer_left(user):
@@ -220,16 +235,27 @@ async def new_job(request):
 
 def save_job(user, action, inputs, files):
     pro = user["plan"] == "pro"
+    if action == "quiz":                  # how many questions in this quiz? checked here
+        most = PRO_MAX_QUESTIONS if pro else FREE_MAX_QUESTIONS
+        asked = str(inputs.get("how_many", "5")).strip()
+        number = int(asked) if asked.isdigit() else 5
+        if number < 1:
+            return problem("Please ask for at least 1 question.")
+        if number > most:
+            return problem(f"The free plan makes up to {FREE_MAX_QUESTIONS} questions per file. "
+                           f"Go Premium for up to {PRO_MAX_QUESTIONS}." if not pro else
+                           f"Please ask for {PRO_MAX_QUESTIONS} questions or fewer per file.")
+        inputs["how_many"], inputs["max_questions"] = str(number), str(most)   # the worker obeys this
     with db.pool.connection() as line:
         # lock this member's row: two clicks at the same time cannot cheat the limit
         line.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user["id"],))
         if not pro:                       # premium = unlimited. free = 3 uploads, 5 questions
             if action == "quiz" and used_today(line, user["id"], "quiz") >= uploads_allowed(
                     line, user["id"]):
-                return limit_reached("uploads", line)
+                return limit_reached("uploads", line, user["id"])
             if action == "ask" and used_today(line, user["id"], "ask") >= questions_allowed(
                     line, user["id"]):
-                return limit_reached("questions", line)
+                return limit_reached("questions", line, user["id"])
             if used_today(line) >= EVERYBODY:
                 return problem("The app is very busy today. Please come back tomorrow.", 503)
         # quick questions to Lumi skip ahead of long quizzes, and premium goes first
@@ -240,13 +266,16 @@ def save_job(user, action, inputs, files):
         for field, name, data in files:
             line.execute("INSERT INTO files (job_id, side, field, name, data) "
                          "VALUES (%s, 'in', %s, %s, %s)", (new, field, name, data))
+        if not pro and action in ("quiz", "ask"):
+            wait_seconds(line, user["id"], action)   # that was the last free one? the 24-hour clock starts now
     # Lumi's diary: what they sent, and remember it as their last input
     if action == "ask":
         said = inputs.get("question") or next(iter(inputs.values()), "")
         track.note(user["id"], user["email"], "question", said, last_input=said)
     else:
         said = ", ".join(name for _, name, _ in files) or next(iter(inputs.values()), "")
-        track.note(user["id"], user["email"], "upload", said, last_input=said)
+        track.note(user["id"], user["email"], "upload",
+                   f"{said} · {inputs.get('how_many', '?')} questions", last_input=said)
     return answer({"id": new})
 
 
@@ -368,6 +397,7 @@ routes = [
 ]
 routes += auth.make_routes(scramble, let_in, too_often, takes_json, answer, problem)
 routes += track.make_routes(who, takes_json, answer, problem)
+routes += leads.make_routes(who, takes_json, answer, problem)
 try:
     from extra import make_routes                          # some projects add more pages
     routes += make_routes(who, takes_json, answer, problem)
@@ -377,4 +407,5 @@ except ImportError:
 db.setup()
 auth.setup()
 track.setup()
+leads.setup()
 app = Starlette(routes=routes, exception_handlers={Exception: crashed})

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>About · LumiLearn</title>
 <meta name="description" content="Why we built LumiLearn, and how it helps you remember what you learn.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='26' fill='%23241b5e'/><circle cx='50' cy='56' r='24' fill='%23ffd84d'/><circle cx='50' cy='30' r='16' fill='%237a5cf0'/></svg>">
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
@@ -26,14 +26,18 @@
   <div class="wrap lift">
     <div class="grid even">
       <section class="card">
-        <h2><span class="icon">🎯</span>Our mission</h2>
+        <h2><span class="icon"><i class="ic" style="--src:url(/icons/school-pin.svg)" aria-hidden="true"></i></span>Our mission</h2>
+        <img class="photo-top" src="/images/classroom.jpg" alt="Students learning together in a classroom"
+             width="1600" height="1066" loading="lazy">
         <p>Reading is not remembering. Science says we remember best when we <b>try to answer</b>,
           and when we <b>see hard things again</b> just before we forget them.</p>
         <p>LumiLearn does both for you, with any course you already have. No new textbook, no
           long setup. Just upload and start.</p>
       </section>
       <section class="card">
-        <h2><span class="icon">🪲</span>Meet Lumi</h2>
+        <h2><span class="icon"><i class="ic" style="--src:url(/icons/lamp-2.svg)" aria-hidden="true"></i></span>Your study buddy, Lumi</h2>
+        <img class="photo-top" src="/images/study.jpg" alt="A student studying alone, writing answers next to an open book"
+             width="900" height="657" loading="lazy">
         <p>Lumi is a little firefly who lights the way. Lumi reads your course, writes your
           questions, and explains hard ideas in easy words, like to a 5-year-old.</p>
         <p>When Lumi answers from your course, you see the page. When it's not in your course,
@@ -46,11 +50,11 @@
       <p>Three steps. Two minutes. Every day.</p>
     </div>
     <div class="grid three">
-      <div class="card center"><div class="icon big" style="margin:0 auto 12px">📚</div>
+      <div class="card center"><div class="icon big" style="margin:0 auto 12px"><i class="ic" style="--src:url(/icons/book-2.svg)" aria-hidden="true"></i></div>
         <h3>1. Upload</h3><p class="small">Your course in PDF, Word, PowerPoint and more.</p></div>
-      <div class="card center"><div class="icon big" style="margin:0 auto 12px">🃏</div>
+      <div class="card center"><div class="icon big" style="margin:0 auto 12px"><i class="ic" style="--src:url(/icons/vocabulary.svg)" aria-hidden="true"></i></div>
         <h3>2. Quiz</h3><p class="small">Answer the questions. See your score, like 8 / 10.</p></div>
-      <div class="card center"><div class="icon big" style="margin:0 auto 12px">🧠</div>
+      <div class="card center"><div class="icon big" style="margin:0 auto 12px"><i class="ic" style="--src:url(/icons/lamp-2.svg)" aria-hidden="true"></i></div>
         <h3>3. Remember</h3><p class="small">Hard questions come back until you know them.</p></div>
     </div>
 
@@ -58,11 +62,11 @@
       <h2>What we believe</h2>
     </div>
     <div class="grid three">
-      <div class="card"><div class="icon big">🔒</div><h3>Your data is yours</h3>
+      <div class="card"><div class="icon big"><i class="ic" style="--src:url(/icons/lock.svg)" aria-hidden="true"></i></div><h3>Your data is yours</h3>
         <p class="small">No adverts. No tracking. Delete everything in one click.</p></div>
-      <div class="card"><div class="icon big">🌍</div><h3>Learning for everyone</h3>
+      <div class="card"><div class="icon big"><i class="ic" style="--src:url(/icons/world.svg)" aria-hidden="true"></i></div><h3>Learning for everyone</h3>
         <p class="small">A real free plan, every day, forever.</p></div>
-      <div class="card"><div class="icon big">🤝</div><h3>Honest AI</h3>
+      <div class="card"><div class="icon big"><i class="ic" style="--src:url(/icons/heart.svg)" aria-hidden="true"></i></div><h3>Honest AI</h3>
         <p class="small">Lumi shows where answers come from, and says when it is not sure.</p></div>
     </div>
 
@@ -75,6 +79,8 @@
   </div>
 </main>
 <footer id="foot"></footer>
+<script src="/vendor/gsap.min.js"></script>
 <script src="/site.js"></script>
+<script src="/lang.js"></script>
 </body>
 </html>

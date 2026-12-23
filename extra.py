@@ -36,6 +36,20 @@ CREATE TABLE IF NOT EXISTS scores (
     total int NOT NULL,
     created timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS scores_user ON scores (user_id, created);
+ALTER TABLE scores ADD COLUMN IF NOT EXISTS quiz_id bigint;
+CREATE UNIQUE INDEX IF NOT EXISTS scores_one_per_quiz ON scores (user_id, quiz_id);
+CREATE TABLE IF NOT EXISTS answers (
+    id bigserial PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    quiz_id bigint,
+    card_id bigint,
+    question text NOT NULL,
+    chosen text NOT NULL,
+    answer text NOT NULL,
+    right_one boolean NOT NULL,
+    at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS answers_quiz ON answers (user_id, quiz_id);
+CREATE INDEX IF NOT EXISTS answers_at ON answers (at);
 CREATE TABLE IF NOT EXISTS messages (
     id bigserial PRIMARY KEY,
     user_id bigint REFERENCES users ON DELETE SET NULL,
@@ -69,11 +83,15 @@ def make_routes(who, takes_json, answer, problem):
         topics = [{"topic": t["topic"], "score": int(t["score"])} for t in topics]
         weak = [t["topic"] for t in topics if t["score"] < 70][:2]
         plan = (f"Questions to answer today: {due}." if due
-                else "🎉 Nothing to answer. Make a new quiz, or come back tomorrow.")
+                else "Nothing to answer. Make a new quiz, or come back tomorrow.")
         if weak:
             plan += " Read again: " + " and ".join(weak) + "."
+        # when do the next cards come back? (for the "all done" message)
+        later = db.one("SELECT min(due) - current_date AS days, count(*) AS n FROM cards "
+                       "WHERE user_id = %s AND due > current_date", me)
         # we do NOT send the right answer, or people could peek
-        return answer({"plan": plan, "topics": topics, "due": due, "card": card and {
+        return answer({"plan": plan, "topics": topics, "due": due,
+                       "next_in_days": later["days"], "later": later["n"], "card": card and {
             "id": card["id"], "question": card["data"]["question"],
             "options": card["data"]["options"]}})
 
@@ -87,29 +105,51 @@ def make_routes(who, takes_json, answer, problem):
         good = q["options"][q["right_option"]]
         right = data.get("choice") == good
         box = next_box(card["box"], right)
-        db.do("UPDATE cards SET box = %s, due = %s, asked = asked + 1, "
-              "correct = correct + %s WHERE id = %s AND due = %s",
-              box, next_day(box, date.today()), int(right), card["id"], card["due"])
+        changed = db.do("UPDATE cards SET box = %s, due = %s, asked = asked + 1, "
+                        "correct = correct + %s WHERE id = %s AND due = %s",
+                        box, next_day(box, date.today()), int(right), card["id"], card["due"])
+        quiz = str(data.get("quiz") or "")              # which quiz (upload) this answer is for
+        quiz = int(quiz) if quiz.isdigit() else None
+        if changed:                                     # only once, even after a double click
+            db.do("INSERT INTO answers (user_id, quiz_id, card_id, question, chosen, answer, "
+                  "right_one) VALUES (%s, %s, %s, %s, %s, %s, %s)", user["id"], quiz, card["id"],
+                  q["question"], str(data.get("choice"))[:500], good, right)
         return answer({"right": right, "answer": good, "explanation": q["explanation"],
                        "quote": q["quote"], "page": q["page"],
                        "where": q.get("where") or f'page {q["page"]}'})
 
+    def percent(right, total):
+        return round(right * 100 / total) if total else 0
+
     def save_score(request, data):
-        """At the end of a quiz: 8 right out of 10."""
+        """At the end of a quiz: the SERVER counts the right and wrong answers it saved."""
         user = who(request)
         if not user:
             return problem("Please log in first.", 401)
-        try:
-            right, total = int(data.get("right")), int(data.get("total"))
-        except (TypeError, ValueError):
+        me = user["id"]
+        quiz = str(data.get("quiz") or "")
+        if quiz.isdigit():                              # a new quiz: count the saved answers
+            row = db.one("SELECT count(*) AS total, count(*) FILTER (WHERE right_one) AS right "
+                         "FROM answers WHERE user_id = %s AND quiz_id = %s", me, int(quiz))
+            right, total, quiz = row["right"], row["total"], int(quiz)
+        else:                                           # an old quiz started before this update
+            try:
+                right, total, quiz = int(data.get("right")), int(data.get("total")), None
+            except (TypeError, ValueError):
+                return problem("I could not read this score.")
+        if not 0 <= right <= total <= 200 or total == 0:
             return problem("I could not read this score.")
-        if not 0 <= right <= total <= 50:
-            return problem("I could not read this score.")
-        db.do("INSERT INTO scores (user_id, right_ones, total) VALUES (%s, %s, %s)",
-              user["id"], right, total)
-        import track
-        track.note(user["id"], user["email"], "score", f"{right} / {total}")
-        return answer({"ok": True})
+        before = db.one("SELECT right_ones, total FROM scores WHERE user_id = %s "
+                        "AND quiz_id IS DISTINCT FROM %s ORDER BY id DESC LIMIT 1", me, quiz)
+        new = db.do("INSERT INTO scores (user_id, right_ones, total, quiz_id) VALUES "
+                    "(%s, %s, %s, %s) ON CONFLICT DO NOTHING", me, right, total, quiz)
+        if new:
+            import track
+            track.note(me, user["email"], "score", f"{right} right, {total - right} wrong")
+        now = percent(right, total)
+        last = before and percent(before["right_ones"], before["total"])
+        return answer({"right": right, "wrong": total - right, "total": total, "percent": now,
+                       "previous": last, "change": None if before is None else now - last})
 
     def stats(request):
         """The numbers for "Your progress"."""
@@ -120,14 +160,35 @@ def make_routes(who, takes_json, answer, problem):
         row = db.one("""SELECT count(*) AS cards, count(*) FILTER (WHERE box = 4) AS mastered,
             coalesce(sum(asked), 0) AS asked, coalesce(sum(correct), 0) AS correct
             FROM cards WHERE user_id = %s""", me)
-        last = db.many("SELECT right_ones, total, created FROM scores WHERE user_id = %s "
-                       "ORDER BY id DESC LIMIT 7", me)
+        last = db.many("""SELECT s.quiz_id, s.right_ones, s.total, s.created,
+            EXISTS (SELECT 1 FROM answers a WHERE a.user_id = s.user_id
+                    AND a.quiz_id = s.quiz_id) AS kept
+            FROM scores s WHERE s.user_id = %s ORDER BY s.id DESC LIMIT 7""", me)
         quizzes = db.one("SELECT count(*) AS n FROM scores WHERE user_id = %s", me)["n"]
+        shown = [{"quiz": s["quiz_id"], "right": s["right_ones"], "total": s["total"],
+                  "wrong": s["total"] - s["right_ones"],
+                  "percent": percent(s["right_ones"], s["total"]), "kept": s["kept"],
+                  "day": s["created"].strftime("%d %b")} for s in last]
+        latest = shown[0] if shown else None
+        before = shown[1:]
         return answer({
             "cards": row["cards"], "mastered": row["mastered"], "quizzes": quizzes,
             "accuracy": round(row["correct"] * 100 / row["asked"]) if row["asked"] else None,
-            "last": [{"right": s["right_ones"], "total": s["total"],
-                      "day": s["created"].strftime("%d %b")} for s in reversed(last)]})
+            "latest": latest,
+            "previous": before[0]["percent"] if before else None,
+            "average_before": round(sum(b["percent"] for b in before) / len(before)) if before else None,
+            "last": list(reversed(shown))})
+
+    def quiz_answers(request):
+        """The questions and your answers of one past quiz (kept 7 days)."""
+        user = who(request)
+        if not user:
+            return problem("Please log in first.", 401)
+        rows = db.many("SELECT question, chosen, answer, right_one FROM answers "
+                       "WHERE user_id = %s AND quiz_id = %s ORDER BY id",
+                       user["id"], request.path_params["id"])
+        return answer({"answers": [{"question": r["question"], "chosen": r["chosen"],
+                                    "answer": r["answer"], "right": r["right_one"]} for r in rows]})
 
     def contact(request, data):
         """The contact form. We keep the message so you can read it with admin.py."""
@@ -171,10 +232,30 @@ def make_routes(who, takes_json, answer, problem):
     def js(request):
         return FileResponse(HERE / "site.js", media_type="text/javascript", headers=FRESH)
 
+    def lang_js(request):                         # the language button (lang.js)
+        return FileResponse(HERE / "lang.js", media_type="text/javascript", headers=FRESH)
+
+    # photos (/images), line icons (/icons) and GSAP (/vendor), saved inside the project.
+    # Only simple names like "study.jpg" are allowed, so nobody can ask for other files.
+    KINDS = {"jpg": "image/jpeg", "webp": "image/webp", "png": "image/png",
+             "svg": "image/svg+xml", "js": "text/javascript"}
+    KEEP = {"Cache-Control": "public, max-age=86400"}   # browser keeps them 1 day
+
+    def asset(request):
+        folder, name = request.url.path.split("/")[1], request.path_params["name"]
+        file = HERE / folder / name
+        kind = name.rsplit(".", 1)[-1]
+        if (not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,80}", name) or kind not in KINDS
+                or not file.is_file()):
+            return FileResponse(HERE / "404.html", status_code=404, headers=FRESH)
+        return FileResponse(file, media_type=KINDS[kind], headers=KEEP)
+
     return [Route("/api/cards", see_card),
             Route("/api/cards", takes_json(answer_card), methods=["POST"]),
             Route("/api/scores", takes_json(save_score), methods=["POST"]),
             Route("/api/stats", stats),
+            Route("/api/quizzes/{id:int}", quiz_answers),
             Route("/api/contact", takes_json(contact), methods=["POST"]),
-            Route("/site.css", css), Route("/site.js", js),
+            Route("/site.css", css), Route("/site.js", js), Route("/lang.js", lang_js),
+            *[Route(f"/{folder}/{{name:str}}", asset) for folder in ("images", "icons", "vendor")],
             Route("/{name:str}", page)]            # last: any other page, or "not found"

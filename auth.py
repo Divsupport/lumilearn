@@ -20,7 +20,7 @@ SITE = os.getenv("SITE_URL") or "http://localhost:8000"
 GOOGLE_ID = os.getenv("GOOGLE_CLIENT_ID") or ""
 GOOGLE_SECRET = os.getenv("GOOGLE_CLIENT_SECRET") or ""
 GOOGLE_READY = bool(GOOGLE_ID and GOOGLE_SECRET)
-SMTP_HOST = os.getenv("SMTP_HOST") or ""            # empty = print the emails in the logs
+SMTP_HOST = os.getenv("SMTP_HOST") or ""            # empty = no emails yet: log in with the password only
 SMTP_PORT = int(os.getenv("SMTP_PORT") or 587)
 SMTP_USER = os.getenv("SMTP_USER") or ""
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD") or ""
@@ -73,19 +73,30 @@ def short(text):
 
 # ---------- email ----------
 
+# Codes only travel by email. They are NEVER printed in the logs.
+# Until SMTP is set up in .env, sign up and log in need only the password (no code).
+# As soon as SMTP_HOST is filled in, the 6-number email code is asked again, by itself.
+NO_MAIL = ("We can't send emails yet, so nobody can get a code right now. "
+           "Please try again later.")
+
+
 def send_mail(to, subject, text):
-    """Send one email. Without SMTP settings we only print it in the logs (for tests)."""
+    """Send one email with the SMTP settings from .env. Never prints the email."""
     if not SMTP_HOST:
-        print(f"\n📧 EMAIL to {to}\n   {subject}\n   {text}\n", flush=True)
+        print("Email not sent: SMTP_HOST is empty in .env", flush=True)
         return
     message = EmailMessage()
     message["From"], message["To"], message["Subject"] = MAIL_FROM, to, subject
     message.set_content(text)
-    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as server:
-        server.starttls(context=ssl.create_default_context())
-        if SMTP_USER:
-            server.login(SMTP_USER, SMTP_PASSWORD)
-        server.send_message(message)
+    try:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as server:
+            server.starttls(context=ssl.create_default_context())
+            if SMTP_USER:
+                server.login(SMTP_USER, SMTP_PASSWORD)
+            server.send_message(message)
+    except Exception as error:                     # say what broke, never the code itself
+        print(f"Email not sent: {type(error).__name__}. Check the SMTP settings in .env",
+              flush=True)
 
 
 def mail_code(email, code, purpose):
@@ -93,12 +104,12 @@ def mail_code(email, code, purpose):
         send_mail(email, f"Your LumiLearn code: {code}",
                   f"Hi! Your code to log in to LumiLearn is: {code}\n\n"
                   f"It works for {CODE_MINUTES} minutes. If this was not you, "
-                  "please make a new password.\n\nLumi ✨")
+                  "please make a new password.\n\nLumi")
     else:
         send_mail(email, f"Make a new LumiLearn password: {code}",
                   f"Hi! Your code to make a new password is: {code}\n\n"
                   f"It works for {CODE_MINUTES} minutes. If you did not ask for it, "
-                  "you can forget this email.\n\nLumi ✨")
+                  "you can forget this email.\n\nLumi")
 
 
 # ---------- the 6-number codes ----------
@@ -157,11 +168,13 @@ def make_routes(scramble, let_in, too_often, takes_json, answer, problem):
         if too_often("signup " + request.client.host,
                      int(os.getenv("SIGNUPS_PER_HOUR") or 10), 60):
             return problem("Too many new accounts from your place. Try again later.", 429)
-        row = db.one("INSERT INTO users (email, password) VALUES (%s, %s) "
+        row = db.one("INSERT INTO users (email, password, ask_profile) VALUES (%s, %s, true) "
                      "ON CONFLICT DO NOTHING RETURNING id", email, scramble(password))
         if not row:
             return problem("This email already has an account. Please log in.")
         track.note(row["id"], email, "signup")
+        if not SMTP_HOST:                               # no email yet: come straight in
+            return let_in(row["id"])
         return code_sent(new_code(row["id"], "login", email), email)   # check the email
 
     def login(request, data):
@@ -175,8 +188,11 @@ def make_routes(scramble, let_in, too_often, takes_json, answer, problem):
         same = secrets.compare_digest(scramble(password, kept.split(":")[0]), kept)
         if not user:
             return problem("Wrong email or password.", 401)
-        if user["failed"] >= MAX_TRIES:                 # locked: a new password first
+        if user["failed"] >= MAX_TRIES and SMTP_HOST:   # locked: a new password first (needs email)
             return must_reset(user)
+        if not same and not SMTP_HOST:                  # no email yet: no lock, only the 15-min limit
+            track.note(user["id"], email, "wrong-password")
+            return problem("Wrong email or password.", 401)
         if not same:
             failed = db.one("UPDATE users SET failed = failed + 1 WHERE id = %s "
                             "RETURNING failed", user["id"])["failed"]
@@ -188,6 +204,9 @@ def make_routes(scramble, let_in, too_often, takes_json, answer, problem):
             return problem(f"Wrong email or password. {left} "
                            f"{'try' if left == 1 else 'tries'} left.", 401)
         db.do("UPDATE users SET failed = 0 WHERE id = %s", user["id"])
+        if not SMTP_HOST:                               # no email yet: the password is enough
+            track.note(user["id"], email, "login", "password only (no email set up yet)")
+            return let_in(user["id"])
         return code_sent(new_code(user["id"], "login", email), email)
 
     def verify(request, data):
@@ -199,6 +218,8 @@ def make_routes(scramble, let_in, too_often, takes_json, answer, problem):
 
     def resend(request, data):
         """'Send a new code': same ticket, new 6 numbers. At most 3 times, 30 s apart."""
+        if not SMTP_HOST:                           # no email = no code = no way in
+            return problem(NO_MAIL, 503)
         ticket = short(str(data.get("ticket", ""))[:100])
         row = db.one("""SELECT c.*, u.email, now() - c.last_sent < interval '30 seconds' AS soon
                         FROM codes c JOIN users u ON u.id = c.user_id
@@ -215,6 +236,8 @@ def make_routes(scramble, let_in, too_often, takes_json, answer, problem):
         return answer({"ok": True})
 
     def forgot(request, data):
+        if not SMTP_HOST:                           # no email = no code = no way in
+            return problem(NO_MAIL, 503)
         email = str(data.get("email", "")).strip().lower()[:200]
         if not re.fullmatch(EMAIL, email):
             return problem("Please write a real email address.")
@@ -240,7 +263,7 @@ def make_routes(scramble, let_in, too_often, takes_json, answer, problem):
         track.note(user_id, user["email"], "new-password")
         send_mail(user["email"], "Your LumiLearn password was changed",
                   "Hi! Your password was just changed. If this was not you, "
-                  "write to us from the contact page right away.\n\nLumi ✨")
+                  "write to us from the contact page right away.\n\nLumi")
         return let_in(user_id)
 
     # ---------- Continue with Google ----------
@@ -272,7 +295,7 @@ def make_routes(scramble, let_in, too_often, takes_json, answer, problem):
         if not info.ok or not info.json().get("email_verified"):
             return failed
         email = info.json()["email"].lower()[:200]
-        row = db.one("INSERT INTO users (email, password, google) VALUES (%s, %s, true) "
+        row = db.one("INSERT INTO users (email, password, google, ask_profile) VALUES (%s, %s, true, true) "
                      "ON CONFLICT (email) DO UPDATE SET google = true, failed = 0 RETURNING id",
                      email, scramble(secrets.token_urlsafe(24)))
         track.note(row["id"], email, "google")

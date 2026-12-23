@@ -5,7 +5,9 @@
    We also keep their LAST input (last question or last file), so the app remembers them.
    Read it with:  admin.py history someone@example.com
 2. The ad corner: free members who used their free uploads or questions can watch ads:
-   3 ads = 1 extra upload, 1 ad = 1 extra question to Lumi.
+   3 ads = 1 extra upload, 3 ads = 1 extra question to Lumi.
+3. The 24-hour clock: when a free member uses their last upload (or question),
+   a 24-hour countdown starts right then. At zero, they get a fresh set.
 """
 import os
 import secrets
@@ -16,9 +18,11 @@ import db
 
 ADS_PER_UPLOAD = int(os.getenv("ADS_PER_UPLOAD") or 3)            # 3 ads = 1 extra upload
 AD_UPLOADS_PER_DAY = int(os.getenv("AD_UPLOADS_PER_DAY") or 2)     # at most 2 such uploads a day
-ADS_PER_QUESTION = int(os.getenv("ADS_PER_QUESTION") or 1)        # 1 ad = 1 extra question
+ADS_PER_QUESTION = int(os.getenv("ADS_PER_QUESTION") or 3)        # 3 ads = 1 extra question
 AD_QUESTIONS_PER_DAY = int(os.getenv("AD_QUESTIONS_PER_DAY") or 5) # at most 5 such questions a day
 AD_SECONDS = int(os.getenv("AD_SECONDS") or 15)                   # how long one ad lasts
+WAIT_HOURS = int(os.getenv("WAIT_HOURS") or 24)                   # the wait after the last free one
+ACTION = {"upload": "quiz", "question": "ask"}                    # prize name -> job name
 # for each prize: how many ads it costs, and how many you can win in one day
 PRIZES = {"upload": (ADS_PER_UPLOAD, AD_UPLOADS_PER_DAY),
           "question": (ADS_PER_QUESTION, AD_QUESTIONS_PER_DAY)}
@@ -42,6 +46,12 @@ CREATE TABLE IF NOT EXISTS ads (
     done boolean NOT NULL DEFAULT false);
 CREATE INDEX IF NOT EXISTS ads_user ON ads (user_id, started);
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'upload';
+CREATE TABLE IF NOT EXISTS limits (
+    user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+    action text NOT NULL,
+    since timestamptz NOT NULL DEFAULT date_trunc('day', now()),
+    until timestamptz,
+    PRIMARY KEY (user_id, action));
 """
 
 # the words people see for each diary line
@@ -51,7 +61,8 @@ WORDS = {"signup": "made an account", "login": "logged in", "google": "logged in
          "logout": "logged out", "upload": "uploaded a course", "question": "asked Lumi",
          "score": "finished a quiz", "pay": "opened the payment page", "premium": "became Premium",
          "contact": "wrote to us", "ad": "watched an ad", "ad-upload": "won an extra upload with ads",
-         "ad-question": "won an extra question with an ad"}
+         "ad-question": "won an extra question with an ad", "profile": "filled in 'About you'",
+         "cleanup": "cleaned old data"}
 
 
 def setup():
@@ -92,11 +103,36 @@ def remember(user):
 
 # ---------- the ad corner ----------
 
+def window(line, user_id, action):
+    """The member's free set of uploads ('quiz') or questions ('ask').
+    since = when this set started. until = when the 24-hour wait ends (None = not waiting).
+    When the wait is over, a fresh set starts by itself."""
+    line.execute("INSERT INTO limits (user_id, action) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                 (user_id, action))
+    row = line.execute("UPDATE limits SET since = until, until = NULL WHERE user_id = %s "
+                       "AND action = %s AND until <= now() RETURNING since, until",
+                       (user_id, action)).fetchone()
+    if not row:
+        row = line.execute("SELECT since, until FROM limits WHERE user_id = %s AND action = %s",
+                           (user_id, action)).fetchone()
+    return row["since"], row["until"]
+
+
+def start_wait(line, user_id, action):
+    """All used up: start the 24-hour clock now (or keep the one already running).
+    Gives back how many seconds are left."""
+    return line.execute("UPDATE limits SET until = coalesce(until, now() + make_interval(hours => %s)) "
+                        "WHERE user_id = %s AND action = %s "
+                        "RETURNING greatest(0, ceil(extract(epoch FROM until - now())))::int AS s",
+                        (WAIT_HOURS, user_id, action)).fetchone()["s"]
+
+
 def ads_today(line, user_id, kind="upload"):
-    """How many ads (for this prize) the member finished today, and how many prizes that won."""
+    """How many ads (for this prize) the member finished in this set, and how many prizes that won."""
     need, most = PRIZES[kind]
+    since = window(line, user_id, ACTION[kind])[0]
     done = line.execute("SELECT count(*) AS n FROM ads WHERE user_id = %s AND kind = %s AND done "
-                        "AND started >= date_trunc('day', now())", (user_id, kind)).fetchone()["n"]
+                        "AND started >= %s", (user_id, kind, since)).fetchone()["n"]
     return done, min(most, done // need)
 
 
@@ -115,7 +151,7 @@ def make_routes(who, takes_json, answer, problem):
         if not user:
             return problem("Please log in first.", 401)
         if user["plan"] == "pro":
-            return problem("Premium members have no limits. No ads for you! ⭐")
+            return problem("Premium members have no limits. No ads for you!")
         kind = data.get("kind", "upload")
         if kind not in PRIZES:
             return problem("I do not know this prize.")
@@ -142,7 +178,7 @@ def make_routes(who, takes_json, answer, problem):
             if not row:
                 return problem("This ad was already counted.")
             if not row["long_enough"]:
-                return problem("Please watch the whole ad. 🙂")
+                return problem("Please watch the whole ad.")
             kind = row["kind"]
             before = ads_today(line, user["id"], kind)[1]
             line.execute("UPDATE ads SET done = true WHERE token = %s",

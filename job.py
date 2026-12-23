@@ -3,7 +3,7 @@ import threading
 
 from read_doc import ACCEPT
 
-NAME, EMOJI, COLOR = "LumiLearn", "✨", "#5b4bd6"
+NAME, EMOJI, COLOR = "LumiLearn", "", "#5b4bd6"
 TAGLINE = "Turn any course into a quiz that remembers your mistakes."
 WARNING = "AI can be wrong. Check the page it shows you."
 PRICE = "9.99 € per month"
@@ -14,7 +14,7 @@ ACTIONS = {
     "quiz": {"title": "Make a quiz from your course", "button": "Make my quiz", "fields": [
         {"name": "doc", "label": "Your course (PDF, Word, PowerPoint, Excel, text...)",
          "type": "file", "accept": ACCEPT, "must": True},
-        {"name": "how_many", "label": "How many questions? (1 to 15)", "type": "number",
+        {"name": "how_many", "label": "How many questions?", "type": "number",
          "start": "5", "must": True}]},
     "ask": {"title": "Ask Lumi", "button": "Ask", "fields": [
         {"name": "question", "label": "Ask anything about your course", "type": "text",
@@ -70,7 +70,8 @@ def run(action, inputs, files, user_id):
         db.do("INSERT INTO courses VALUES (%s, %s) ON CONFLICT (user_id) "
               "DO UPDATE SET pieces = EXCLUDED.pieces", user_id, Jsonb(pieces))
         number = inputs["how_many"]
-        how_many = min(15, max(1, int(number) if number.isdigit() else 5))
+        most = int(inputs.get("max_questions") or 15)       # web.py set it: 15 free, more Premium
+        how_many = min(most, max(1, int(number) if number.isdigit() else 5))
         questions = make_quiz(pieces, how_many)
         ids = []                             # the card numbers of THIS quiz, for the score
         for q in questions:

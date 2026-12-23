@@ -72,6 +72,8 @@ button:disabled { opacity: .55; cursor: wait; }
 .mascot { width: min(330px, 70vw); justify-self: center; animation: float 4s ease-in-out infinite;
           filter: drop-shadow(0 20px 40px rgba(255, 200, 60, .25)); }
 .mascot svg { width: 100%; height: auto; display: block; }
+svg.lumi { cursor: pointer; will-change: transform; }
+.busy svg.lumi { cursor: default; }
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-14px) rotate(2deg); } }
 .mascot .tail { animation: glow 2.2s ease-in-out infinite; }
 @keyframes glow { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
@@ -192,11 +194,13 @@ mark { background: #fff1b8; color: #6f4a00; padding: 1px 5px; border-radius: 6px
         border: 1px solid var(--line); }
 .stat b { display: block; font: 900 26px var(--round); color: var(--violet); }
 .stat span { font-size: 12.5px; color: var(--soft); font-weight: 600; }
-.spark { display: flex; align-items: flex-end; gap: 8px; height: 90px; margin-top: 14px;
-         padding: 10px 12px 0; border-radius: 16px; background: #fbfaff; border: 1px solid var(--line); }
-.spark div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
-             height: 100%; justify-content: flex-end; font-size: 11px; color: var(--soft); }
-.spark i { display: block; width: 100%; max-width: 34px; border-radius: 8px 8px 3px 3px;
+/* the little bar chart "Your last scores" (it stays inside its box) */
+.scorebars { display: flex; align-items: flex-end; gap: 8px; height: 124px; margin-top: 10px; overflow: hidden;
+             padding: 12px 12px 8px; border-radius: 16px; background: rgba(251, 250, 255, .7);
+             border: 1px solid var(--line); }
+.scorebars div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
+                 height: 100%; justify-content: flex-end; font-size: 11px; color: var(--soft); }
+.scorebars i { display: block; width: 100%; max-width: 34px; border-radius: 8px 8px 3px 3px;
            background: linear-gradient(180deg, var(--violet2), var(--violet)); min-height: 4px; }
 .steps { counter-reset: step; }
 .step { position: relative; padding-left: 52px; margin-top: 16px; }
@@ -287,6 +291,79 @@ mark { background: #fff1b8; color: #6f4a00; padding: 1px 5px; border-radius: 6px
          display: flex; gap: 12px; align-items: center; animation: pop .3s ease-out; }
 
 /* ---------- tablets (iPad and friends) ---------- */
+/* ---------- line icons (from the /icons folder) ---------- */
+/* One icon file, any colour: the icon takes the colour of the text around it. */
+.ic { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em;
+      background-color: currentColor;
+      -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+.icon .ic { width: 21px; height: 21px; color: var(--violet); }
+.icon.big .ic { width: 28px; height: 28px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn .ic { width: 18px; height: 18px; }
+.chip, .limit, .scorechip, .source, .countdown { display: inline-flex; align-items: center; gap: 7px; }
+.chip .ic { color: var(--glow); }
+.doorhead { display: flex; align-items: center; gap: 10px; }
+.doorhead .ic { color: var(--violet); }
+.price.best .doorhead .ic, .tip .doorhead .ic { color: var(--glow); }
+.note { display: flex; gap: 10px; align-items: flex-start; }
+.note .ic { margin-top: .15em; }
+.answer { display: flex; gap: 6px; align-items: center; color: var(--good); }
+td.yes .ic { color: var(--good); width: 20px; height: 20px; }
+td.no .ic { color: #c9c4e4; width: 18px; height: 18px; }
+.toc a .ic { color: var(--violet); margin-right: 4px; }
+.offer .ic.gift { width: 44px; height: 44px; color: var(--glow); }
+.eye .ic { width: 20px; height: 20px; }
+.menu .ic { width: 26px; height: 26px; }
+.ic.big { width: 44px; height: 44px; }
+.stars { display: flex; justify-content: center; gap: 6px; }
+.stars .ic { width: 32px; height: 32px; color: #dcd7f3; }
+.stars .ic.on { color: var(--glow2); }
+.ic.big-emoji { width: 48px; height: 48px; color: var(--glow2); }
+.ic.emoji { width: 42px; height: 42px; color: var(--violet2); }
+
+/* little Lumi in the upload box */
+.lumi-mini { position: relative; display: block; width: 74px; }
+.lumi-mini svg { width: 100%; height: auto; display: block; will-change: transform; }
+.lumi-ring { position: absolute; inset: -6px; border-radius: 50%; opacity: 0; pointer-events: none;
+             border: 3px solid var(--glow); box-shadow: 0 0 18px rgba(255, 216, 77, .7); }
+
+/* ---------- photos ---------- */
+.photo-card { transition: transform .25s ease, box-shadow .25s ease; }
+.photo-card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px rgba(36, 27, 94, .16); }
+.photo-card img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover;
+                  border-radius: 16px; margin: 0 0 14px; }
+.photo-band { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0; padding: 0; overflow: hidden;
+              margin-top: 28px; align-items: stretch; }
+.photo-band img { display: block; width: 100%; height: 100%; min-height: 300px; object-fit: cover; }
+.photo-band .words { padding: 34px 30px; display: grid; align-content: center; gap: 6px; }
+.photo-band .words h2 { margin: 0; }
+.photo-band ul { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.photo-band li { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+.photo-band li .ic { color: var(--violet); }
+.photo-top { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover;
+             border-radius: 16px; margin: 18px 0 16px; }
+@media (max-width: 760px) {
+  .photo-band { grid-template-columns: 1fr; }
+  .photo-band img { min-height: 0; aspect-ratio: 16 / 10; }
+  .photo-band .words { padding: 22px 20px; }
+}
+
+/* ---------- the language button (top right) ---------- */
+.lang { position: relative; }
+.langbtn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 99px;
+           border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff;
+           font: inherit; font-size: 13px; cursor: pointer; }
+.langbtn:hover, .langbtn[aria-expanded="true"] { background: rgba(255, 255, 255, .18); }
+.langbtn .ic { width: 17px; height: 17px; }
+.langmenu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 160px; padding: 6px; z-index: 30;
+            border-radius: 14px; background: rgba(255, 255, 255, .97); box-shadow: 0 18px 40px rgba(14, 11, 43, .28);
+            display: grid; }
+.langmenu[hidden] { display: none; }
+.langmenu button { border: 0; background: none; text-align: left; padding: 9px 12px; border-radius: 10px;
+                   font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
+.langmenu button:hover { background: #f3f0ff; color: var(--violet); }
+.nav a, .back, .brand, .langbtn, #person .pill, .foot a { will-change: transform; }
+
 @media (max-width: 1024px) {
   .hero { padding: 44px 22px 70px; }
   .grid.three { gap: 16px; }
@@ -315,9 +392,6 @@ mark { background: #fff1b8; color: #6f4a00; padding: 1px 5px; border-radius: 6px
 .cloud.four  { width: 340px; height: 340px; right: 22%; top: -120px; background: #b8e8ff; opacity: .35;
                animation-delay: -4s; }
 @keyframes cloud { from { transform: translate(0, 0) scale(1); } to { transform: translate(60px, -40px) scale(1.12); } }
-.spark { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--glow2);
-         box-shadow: 0 0 10px 3px rgba(255, 196, 64, .45); opacity: .5;
-         animation: drift 12s ease-in-out infinite, blink 4s ease-in-out infinite; }
 .waves { position: absolute; left: 0; bottom: 0; width: 100%; height: 34vh; }
 
 /* see-through "glass" boxes: the colours behind shine through softly */

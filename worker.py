@@ -9,6 +9,9 @@ from psycopg.types.json import Jsonb
 
 import db
 import job
+import track
+
+KEEP_DAYS = int(os.getenv("KEEP_DAYS") or 7)   # old questions, uploads and quiz answers go after 7 days
 
 AT_ONCE = int(os.getenv("JOBS_AT_ONCE") or 4)     # how many jobs one worker does together
 PRETEND = float(os.getenv("PRETEND_SECONDS") or 0)  # for the crowd test: no real AI
@@ -88,7 +91,16 @@ def clean():
                 WHERE status = 'working' AND beat < now() - interval '90 seconds'""")
             db.do("DELETE FROM files f USING jobs j WHERE f.job_id = j.id "
                   "AND j.finished < now() - interval '1 day'")
-            db.do("DELETE FROM jobs WHERE created < now() - interval '30 days'")
+            # after 7 days: old uploads, Ask Lumi questions and quiz answers make space for new ones.
+            # The score numbers (like 8/10) stay, so you can still see how you improved.
+            old_jobs = db.do("DELETE FROM jobs WHERE created < now() - make_interval(days => %s)",
+                             KEEP_DAYS)
+            old_answers = db.do("DELETE FROM answers WHERE at < now() - make_interval(days => %s)",
+                                KEEP_DAYS)
+            if old_jobs or old_answers:                 # write it in the diary: we can track it
+                track.note(None, "system", "cleanup",
+                           f"{old_jobs} old uploads/questions and {old_answers} old quiz answers "
+                           f"deleted (older than {KEEP_DAYS} days)")
             db.do("DELETE FROM hits WHERE at < now() - interval '1 day'")
             db.do("DELETE FROM sessions WHERE ends < now()")
         except Exception as error:

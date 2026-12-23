@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LumiLearn</title>
 <meta name="description" content="Turn any course into a quiz that remembers your mistakes. Learn with Lumi.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='26' fill='%23241b5e'/><circle cx='50' cy='56' r='24' fill='%23ffd84d'/><circle cx='50' cy='30' r='16' fill='%237a5cf0'/></svg>">
 <link rel="stylesheet" href="/site.css">
 <style>
   /* only for this page: the upload box, the chat, the quiz and the score */
@@ -20,6 +20,10 @@
   .stepper button { border: 0; background: #f4f1ff; width: 44px; height: 44px; font-size: 20px; font-weight: 800; color: var(--violet); }
   .stepper input { width: 64px; border: 0; text-align: center; border-radius: 0; background: #fff; }
   .stepper input:focus { box-shadow: none; }
+  .qhint { margin: 10px 0 0; text-align: right; user-select: none; -webkit-user-select: none; }
+  .qhint.top { color: var(--violet); font-weight: 600; text-align: center; padding: 8px 14px;
+    background: #f1eeff; border: 1px solid #e2dcff; border-radius: 12px; }
+  .stepper, .stepper button { user-select: none; -webkit-user-select: none; }   /* fast clicks on + do not highlight text */
 
   .chat { display: flex; flex-direction: column; gap: 12px; max-height: 430px; overflow-y: auto; padding: 4px 2px 8px; }
   .msg { display: flex; gap: 10px; align-items: flex-end; }
@@ -58,6 +62,13 @@
   .topic .row { justify-content: space-between; font-size: 14px; font-weight: 700; }
   .empty { text-align: center; padding: 18px 6px; color: var(--soft); }
   .empty .emoji { font-size: 42px; }
+  .alldone { text-align: center; padding: 22px 8px 8px; display: grid; justify-items: center; gap: 4px; }
+  .alldone h3 { margin: 8px 0 2px; }
+  .alldone p { margin: 2px 0; max-width: 340px; }
+  .alldone .btn { margin-top: 14px; }
+  .done-badge { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%;
+                color: var(--good); background: var(--goodbg); }
+  .done-badge .ic { width: 36px; height: 36px; }
   .quizhead { display: flex; justify-content: space-between; align-items: center; gap: 10px;
               margin: 6px 0 8px; font-weight: 800; }
   .scorechip { padding: 4px 12px; border-radius: 99px; background: var(--goodbg); color: var(--good);
@@ -72,6 +83,32 @@
   .ring span { font-size: 13px; color: var(--soft); font-weight: 700; }
   .stars { font-size: 30px; letter-spacing: 4px; }
   .missed { text-align: left; margin-top: 14px; }
+  .rw { display: flex; justify-content: center; gap: 10px; margin: 6px 0 4px; flex-wrap: wrap; }
+  .rw span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; font-weight: 800; font-size: 14px; }
+  .rw-good { background: var(--goodbg); color: var(--good); }
+  .rw-bad { background: var(--badbg); color: var(--bad); }
+  .improve { display: flex; gap: 10px; align-items: flex-start; text-align: left; margin: 12px 0 4px;
+             padding: 12px 14px; border-radius: 14px; background: #f3f0ff; color: var(--violet); font-weight: 700; }
+  .improve .ic { margin-top: .15em; }
+  .improve.up { background: var(--goodbg); color: var(--good); }
+  .improve.down { background: #fff7df; color: #6f4a00; }
+  .ptitle { font-weight: 800; margin: 18px 0 8px; }
+  .stat.good b { color: var(--good); }
+  .stat.bad b { color: var(--bad); }
+  .pastlist { display: grid; gap: 8px; }
+  .past { border: 1px solid var(--line); border-radius: 14px; background: rgba(251, 250, 255, .6); padding: 0 12px; }
+  .past summary { display: flex; gap: 12px; align-items: center; padding: 10px 0; cursor: pointer; list-style: none; }
+  .past summary::-webkit-details-marker { display: none; }
+  .past summary .small { margin-left: auto; }
+  .past[open] summary { border-bottom: 1px solid var(--line); }
+  .pastq { padding: 10px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+  .pastq:last-child { border-bottom: 0; }
+  .pastq .mine { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+  .pastq.good .mine { color: var(--good); }
+  .pastq.bad .mine { color: var(--bad); }
+  .alltime { margin-top: 14px; }
+  .download { display: inline-flex; gap: 6px; align-items: center; }
+  .download .ic { transform: rotate(180deg); }
   .missed > div { padding: 10px 12px; border-radius: 12px; background: rgba(251, 250, 255, .6); border: 1px solid var(--line);
                 margin-top: 8px; font-size: 14.5px; }
 
@@ -114,6 +151,17 @@
   /* the "you used your free uploads" popup */
   dialog.popup { border: 0; padding: 0; border-radius: 26px; max-width: 440px; width: calc(100% - 32px);
                  box-shadow: 0 30px 80px rgba(14, 11, 43, .45); overflow: hidden; }
+  dialog.popup.about { max-width: 720px; max-height: calc(100vh - 32px); overflow: auto; }
+  .popup .small-art { height: 110px; }
+  .popup .small-art .mascot { width: 90px; }
+  .aboutform { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; text-align: left; margin-top: 8px; }
+  .aboutform .full { grid-column: 1 / -1; }
+  .aboutform label { display: block; font-weight: 700; font-size: 14px; margin: 8px 0 4px; }
+  .aboutform select, .aboutform input[type=text] { width: 100%; }
+  .aboutform .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; color: var(--soft); }
+  .aboutform .check input { margin-top: 3px; width: auto; }
+  .aboutform [hidden] { display: none; }
+  @media (max-width: 600px) { .aboutform { grid-template-columns: 1fr; } }
   dialog.popup::backdrop { background: rgba(14, 11, 43, .6); backdrop-filter: blur(4px); }
   .popup .top-art { position: relative; height: 150px; display: grid; place-items: center; }
   .popup .top-art .mascot { width: 130px; }
@@ -138,7 +186,9 @@
 <header id="top"></header>
 <main id="main"></main>
 <footer id="foot"></footer>
+<script src="/vendor/gsap.min.js"></script>
 <script src="/site.js"></script>
+<script src="/lang.js"></script>
 <script>
 const main = document.getElementById("main");
 let app, user, watching = 0;
@@ -161,7 +211,8 @@ async function start() {
   document.title = app.name + " · Learn with Lumi";
   Site.showUser(user);
   main.replaceChildren();
-  if (user) { Site.watchIdle(app.idle_minutes); showApp(); } else { Site.stopIdle(); showDoor(); }
+  if (user) { Site.watchIdle(app.idle_minutes); showApp(); if (user.ask_profile) aboutYou(); }
+  else { Site.stopIdle(); showDoor(); }
   if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 }
 
@@ -172,7 +223,7 @@ function hero(title, glowWord, lead, chips) {
   words.append(h1, make("p", lead, { className: "lead" }));
   if (chips) {
     const c = make("div", null, { className: "chips" });
-    chips.forEach(t => c.append(make("span", t, { className: "chip" }))); words.append(c);
+    chips.forEach(([i, t]) => c.append(iconed("span", i, t, { className: "chip" }))); words.append(c);
   }
   h.append(words, art(LUMI, "mascot")); s.append(h);
   return s;
@@ -187,12 +238,12 @@ const GOOGLE_LOGO = `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"
 
 function showDoor() {
   main.append(hero("Learn anything,", "one glow at a time.",
-    "Hi, I'm Lumi! ✨ Give me your course. I make quizzes, remember what you find hard, "
+    "Hi, I'm Lumi! Give me your course. I make quizzes, remember what you find hard, "
     + "and explain everything in easy words.",
-    ["📄 PDF, Word, PowerPoint, text", "🃏 Smart quizzes", "🏆 Scores like 8 / 10",
-     "💬 Ask Lumi anything"]));
+    [["book-2", "PDF, Word, PowerPoint, text"], ["vocabulary", "Smart quizzes"],
+     ["trophy", "Scores like 8 / 10"], ["messages", "Ask Lumi anything"]]));
   const wrap = make("div", null, { className: "wrap lift" }), grid = make("div", null, { className: "grid" });
-  const c = card("🔑", "Welcome to LumiLearn", "Free to start. No card needed.");
+  const c = card("auth-2fa", "Welcome to LumiLearn", "Free to start. No card needed.");
   c.id = "join";
   const params = new URLSearchParams(location.search);
   const why = params.get("bye") === "idle"
@@ -205,7 +256,21 @@ function showDoor() {
   c.append(place, note(app.warning, "warn"));
   door(place, why ? "login" : "signup");
   grid.append(c, prices());
-  wrap.append(grid, howItWorks()); main.append(wrap);
+  wrap.append(grid, howItWorks(), photoBand()); main.append(wrap);
+}
+
+// a big photo with a few words: "learning is better together"
+function photoBand() {
+  const band = make("section", null, { className: "card photo-band" }), words = make("div", null, { className: "words" });
+  const list = make("ul");
+  [["school-pin", "For school, university and work"], ["device-mobile-pin", "On your phone, tablet or computer"],
+   ["messages", "Lumi answers in easy words"]].forEach(([i, t]) => list.append(iconed("li", i, t)));
+  words.append(make("h2", "Learning is better together"),
+    make("p", "Share LumiLearn with your class. Everybody uploads their course and practises 5 minutes a day.",
+      { className: "small" }), list);
+  band.append(make("img", null, { src: "/images/friends.jpg", alt: "Happy students waving in a lecture hall",
+    loading: "lazy", width: 1400, height: 787 }), words);
+  return band;
 }
 
 let fieldNumber = 0;
@@ -228,7 +293,7 @@ function door(place, screen, info = {}) {
   };
   const resendRow = back => {                     // "Send a new code" and "Back"
     const row = make("div", null, { className: "door-foot" });
-    const again = linkButton("📨 Send a new code", () => attempt(again, errors, async () => {
+    const again = linkButton("Send a new code", () => attempt(again, errors, async () => {
       await send("/api/resend", { ticket: info.ticket });
       errors.append(note("A new code is on its way. Look in your email (and in spam).", "good"));
     }));
@@ -261,7 +326,7 @@ function door(place, screen, info = {}) {
       words.append(make("a", "terms and privacy rules", { href: "/legal" }), ".");
       label.append(agree, words); form.append(label);
     }
-    const go = button(joining ? "Make my account ✨" : "Log in");
+    const go = button(joining ? "Make my account" : "Log in");
     form.append(go, errors);
     if (!joining) {
       const row = make("div", null, { className: "door-foot" });
@@ -277,6 +342,7 @@ function door(place, screen, info = {}) {
         try {
           const r = await send(joining ? "/api/signup" : "/api/login",
             { email: email.value, password: password.value });
+          if (!r.ticket) return location.assign("/");  // no email set up yet: we are in
           door(place, "code", r);                 // next: the code from the email
         } catch (error) {
           if (error.data?.must_reset) return door(place, "reset", { ...error.data, why: error.message });
@@ -285,10 +351,10 @@ function door(place, screen, info = {}) {
       });
     };
   } else if (screen === "code") {
-    place.append(make("h3", "📧 Check your email"),
+    place.append(iconed("h3", "mail", "Check your email", { className: "doorhead" }),
       make("p", `We sent a 6-number code to ${info.email}. It works for ${info.minutes || 10} minutes.`,
         { className: "small" }));
-    const code = codeBox(), go = button("Log in ✨");
+    const code = codeBox(), go = button("Log in");
     form.append(...field("Your code", code), go, errors);
     form.onsubmit = e => {
       e.preventDefault();
@@ -300,7 +366,7 @@ function door(place, screen, info = {}) {
     after.append(resendRow(() => door(place, "login", { email: info.email })));
     setTimeout(() => code.focus(), 50);
   } else if (screen === "forgot") {
-    place.append(make("h3", "🔑 Forgot your password?"),
+    place.append(iconed("h3", "lock", "Forgot your password?", { className: "doorhead" }),
       make("p", "No problem! Write your email. We send you a code to make a new password.",
         { className: "small" }));
     const go = button("Send me a code");
@@ -311,12 +377,12 @@ function door(place, screen, info = {}) {
     };
     after.append(linkButton("← Back to log in", () => door(place, "login", { email: email.value })));
   } else if (screen === "reset") {
-    if (info.why) place.append(note("🔒 " + info.why, "bad"));
-    place.append(make("h3", "🔒 Make a new password"),
+    if (info.why) place.append(note(info.why, "bad"));
+    place.append(iconed("h3", "lock", "Make a new password", { className: "doorhead" }),
       make("p", `We sent a 6-number code to ${info.email}. If this email has an account, `
         + "it arrives in a minute (look in spam too).", { className: "small" }));
     const code = codeBox(), password = pw("new-password", "Your new password");
-    const again = pw("new-password", "Write it again"), go = button("Save my new password ✨");
+    const again = pw("new-password", "Write it again"), go = button("Save my new password");
     form.append(...field("Code from your email", code),
       ...field("New password", password, secretBox(password)), passwordTicks(password),
       ...field("Write it again", again, secretBox(again)), go, errors);
@@ -347,7 +413,7 @@ function prices() {
   const pro = make("div", null, { className: "price best" });
   const big = make("div", cost + " ", { className: "big" });
   big.append(make("small", "per " + (per || "month")));
-  pro.append(make("h3", "Premium ⭐"), big, make("div", "Unlimited uploads and questions",
+  pro.append(iconed("h3", "star", "Premium", { className: "doorhead" }), big, make("div", "Unlimited uploads and questions",
     { style: "opacity:.85" }));
   const pl = make("ul"); ["Unlimited uploads and questions", `Files up to ${app.max_mb_pro} MB`,
     "Cancel any time"].forEach(t => pl.append(make("li", t))); pro.append(pl);
@@ -362,11 +428,12 @@ function howItWorks() {
   title.append(make("h2", "How Lumi helps you learn"),
     make("p", "Three steps. Two minutes a day. Your brain does the rest."));
   const g = make("div", null, { className: "grid three" });
-  [["📚", "1. Upload your course", "PDF, Word, PowerPoint, Excel, text and more."],
-   ["🃏", "2. Play your quiz", "Answer the questions and see your score, like 8 / 10."],
-   ["🧠", "3. Remember forever", "Hard questions come back until you know them."]].forEach(([i, t, s]) => {
-    const c = make("div", null, { className: "card center" });
-    c.append(make("div", i, { className: "icon big", style: "margin:0 auto 12px" }),
+  [["study", "A student reading a course", "1. Upload your course", "PDF, Word, PowerPoint, Excel, text and more."],
+   ["exam", "A hand writing answers in a notebook", "2. Play your quiz", "Answer the questions and see your score, like 8 / 10."],
+   ["together", "Two students learning from one book", "3. Remember forever", "Hard questions come back until you know them."]]
+  .forEach(([photo, alt, t, s]) => {
+    const c = make("div", null, { className: "card center photo-card" });
+    c.append(make("img", null, { src: `/images/${photo}.jpg`, alt, loading: "lazy", width: 900, height: 600 }),
              make("h3", t), make("p", s, { className: "small" }));
     g.append(c);
   });
@@ -379,12 +446,12 @@ function showApp() {
   const hello = user.email.split("@")[0], last = user.remember;
   const said = last && (last.input.length > 70 ? last.input.slice(0, 70) + "…" : last.input);
   main.append(hero(last ? `Welcome back, ${hello}!` : `Hi ${hello}!`, "What shall we learn today?",
-    last ? `👋 Lumi remembers you. Last time you ${last.action === "question" ? "asked" : "uploaded"}: "${said}"`
+    last ? `Lumi remembers you. Last time you ${last.action === "question" ? "asked" : "uploaded"}: "${said}"`
       : "Upload a course to get a quiz, practise the cards Lumi picked for today, or just ask a question."));
   const wrap = make("div", null, { className: "wrap lift" });
   if (new URLSearchParams(location.search).get("paid")) {
     history.replaceState(null, "", "/");
-    wrap.append(note("Thank you! ⭐ We are checking your payment with Stripe…", "good"));
+    wrap.append(note("Thank you! We are checking your payment with Stripe…", "good"));
     send("/api/check-paid").catch(() => {}).finally(() => setTimeout(start, 1500));
   }
   const gift = Site.offerBanner(app, user);       // new members: 2 hours to get 4.99 €
@@ -399,14 +466,14 @@ function showApp() {
 // ---------- upload a course ----------
 function uploadCard() {
   const info = app.actions.quiz, f = info.fields;
-  const c = card("📄", info.title, "PDF, Word, PowerPoint, Excel, text, web pages and more.");
+  const c = card("book-2", info.title, "PDF, Word, PowerPoint, Excel, text, web pages and more.");
   const form = make("form"), errors = make("div"), out = make("div");
   uploadsChips = make("div", null, { className: "limits" });
   c.append(uploadsChips);
   const input = make("input", null, { type: "file", name: f[0].name, accept: f[0].accept, id: "doc" });
   const drop = make("label", null, { className: "drop", htmlFor: "doc" });
   const chosen = make("span", "Drop your course here, or click to choose", { className: "small" });
-  drop.append(make("span", "📚", { className: "emoji" }), make("strong", "Your course"), chosen, input);
+  drop.append(art(LUMI, "lumi-mini"), make("strong", "Your course"), chosen, input);
   const biggest = user.max_mb * 1024 * 1024;      // free 30 MB, premium 100 MB
   const show = () => {
     let file = input.files[0];
@@ -414,7 +481,10 @@ function uploadCard() {
     if (file && file.size > biggest) {           // too big: say no BEFORE we send it
       errors.replaceChildren(tooBig(file));
       drop.classList.add("no"); input.value = ""; file = null;
-    } else if (file) errors.replaceChildren();
+    } else if (file) {
+      errors.replaceChildren();
+      window.LumiMotion?.react("upload");          // Lumi hops: "I got your course!"
+    }
     const size = file && (file.size < 1048576 ? Math.ceil(file.size / 1024) + " KB"
       : (file.size / 1048576).toFixed(1) + " MB");
     chosen.replaceChildren(file ? make("span", `${file.name} · ${size}`, { className: "file" })
@@ -427,21 +497,29 @@ function uploadCard() {
     e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) {
     input.files = e.dataTransfer.files; show(); } });
-  const count = make("input", null, { type: "number", name: f[1].name, min: 1, max: 15,
-    value: f[1].start || 5, id: "count" });
+  const most = user.max_questions || 15;            // free 15 per file, Premium more (the server checks too)
+  const count = make("input", null, { type: "number", name: f[1].name, min: 1, max: most,
+    value: f[1].start || 5, id: "count", ariaLabel: "How many questions" });
+  const hint = make("p", user.plan === "pro"
+    ? `Premium: up to ${most} questions per file.`
+    : `Free plan: up to ${most} questions per file. Premium: up to ${app.pro_max_questions}.`,
+    { className: "small qhint" });
   const step = make("div", null, { className: "stepper" });
   const minus = make("button", "−", { type: "button", ariaLabel: "fewer" });
   const plus = make("button", "+", { type: "button", ariaLabel: "more" });
-  minus.onclick = () => count.value = Math.max(1, +count.value - 1);
-  plus.onclick = () => count.value = Math.min(15, +count.value + 1);
+  const keep = n => { count.value = Math.min(most, Math.max(1, n || 1));
+    hint.classList.toggle("top", +count.value === most && user.plan !== "pro"); };
+  minus.onclick = () => keep(+count.value - 1);
+  plus.onclick = () => keep(+count.value + 1);
+  count.onchange = () => keep(Math.round(+count.value));
   step.append(minus, count, plus);
-  const button = make("button", "✨ " + info.button, { className: "btn" });
+  const button = iconed("button", "upload", info.button, { className: "btn" });
   const row = make("div", null, { className: "row" });
   row.style.justifyContent = "space-between"; row.style.marginTop = "16px";
   const howMany = make("div", null, { className: "row" });
   howMany.append(make("strong", "Questions"), step);
   row.append(howMany, button);
-  form.append(drop, row);
+  form.append(drop, row, hint);
   c.append(form, errors, out);
   form.onsubmit = e => {
     e.preventDefault();
@@ -472,27 +550,27 @@ let uploadsChips;
 function fillUploadsChips() {                     // "2 of 3 uploads left today"
   if (!uploadsChips) return;
   const chips = [];
-  if (user.plan === "pro") chips.push(make("span", "⭐ Unlimited uploads", { className: "limit pro" }));
+  if (user.plan === "pro") chips.push(iconed("span", "star", "Unlimited uploads", { className: "limit pro" }));
   else if (user.uploads_left === 0) {
     const b = make("button", null, { className: "limit out", type: "button" });
-    const t = countdown(Date.now() + user.tomorrow_in * 1000, "🌙 0 uploads left · back in");
+    const t = countdown(Date.now() + user.tomorrow_in * 1000, "0 uploads left · back in", "countdown", "moon");
     t.addEventListener("ended", newDay);
     b.append(t); b.style.border = "0"; b.onclick = () => showLimit("uploads", user.tomorrow_in);
     chips.push(b);
-  } else chips.push(make("span", `📤 ${user.uploads_left} of ${user.uploads_total} uploads left today`,
+  } else chips.push(iconed("span", "upload", `${user.uploads_left} of ${user.uploads_total} uploads left today`,
     { className: "limit" }));
-  chips.push(make("span", user.plan === "pro" ? `📦 Max ${user.max_mb} MB per file`
-    : `📦 Max ${user.max_mb} MB per file · ${app.max_mb_pro} MB with Premium`, { className: "limit" }));
+  chips.push(iconed("span", "folder-pin", user.plan === "pro" ? `Max ${user.max_mb} MB per file`
+    : `Max ${user.max_mb} MB per file · ${app.max_mb_pro} MB with Premium`, { className: "limit" }));
   uploadsChips.replaceChildren(...chips);
 }
 
 function tooBig(file) {                           // the red warning for a file that is too big
   const box = make("div");
-  box.append(note(`⚠️ "${file.name}" is ${(file.size / 1048576).toFixed(0)} MB. The biggest file `
+  box.append(note(`"${file.name}" is ${(file.size / 1048576).toFixed(0)} MB. The biggest file `
     + `you can send is ${user.max_mb} MB. Please choose a smaller file, or split your course in parts.`
     + (user.plan === "pro" ? "" : ` Premium members can send files up to ${app.max_mb_pro} MB.`), "bad"));
   if (user.plan !== "pro") {
-    const go = make("button", `⭐ Go Premium for ${app.max_mb_pro} MB files`, { className: "btn gold",
+    const go = iconed("button", "star", `Go Premium for ${app.max_mb_pro} MB files`, { className: "btn gold",
       type: "button", style: "margin-top:10px" });
     const more = make("div");
     go.onclick = () => Site.goPremium(app, go, more);
@@ -508,10 +586,12 @@ function clockText(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${two(Math.floor(s / 3600))}:${two(Math.floor(s % 3600 / 60))}:${two(s % 60)}`;
 }
-function countdown(ends, label, className = "countdown") {
+function countdown(ends, label, className = "countdown", icon = "") {
   const el = make("span", null, { className: "countdown " + className });
   el.dataset.ends = ends;
-  el.append(make("span", label), make("span", clockText(ends - Date.now()), { className: "t" }));
+  if (icon) el.append(ic(icon));
+  if (label) el.append(make("span", label));
+  el.append(make("span", clockText(ends - Date.now()), { className: "t" }));
   return el;
 }
 setInterval(() => {                               // one tick per second for every clock on the page
@@ -528,12 +608,12 @@ function newDay() {                               // midnight: the free uploads 
   setTimeout(() => { newDayStarted = false; start(); }, 1500);
 }
 
-// ---------- the ad corner: 3 short ads = 1 extra upload, 1 ad = 1 extra question ----------
+// ---------- the ad corner: 3 short ads = 1 extra upload, 3 short ads = 1 extra question ----------
 // These are LumiLearn's own little ads. Later, put a real ad company's code in #ad-slot.
 const HOUSE_ADS = [
-  ["⭐", "LumiLearn Premium", "Unlimited uploads and questions. Files up to 100 MB."],
-  ["🧠", "Learn 5 minutes a day", "Small quizzes every day beat one big night of studying."],
-  ["💌", "Tell a friend about Lumi", "Learning is more fun together. Share LumiLearn!"],
+  ["star", "LumiLearn Premium", "Unlimited uploads and questions. Files up to 100 MB."],
+  ["lamp-2", "Learn 5 minutes a day", "Small quizzes every day beat one big night of studying."],
+  ["heart", "Tell a friend about Lumi", "Learning is more fun together. Share LumiLearn!"],
 ];
 function adBox(d, kind) {
   const box = make("div", null, { className: "adbox" }), upload = kind === "upload";
@@ -541,16 +621,16 @@ function adBox(d, kind) {
     const a = user.ads[kind];
     box.replaceChildren();
     if (!a.can_win) {
-      box.append(make("p", `📺 You already won your extra ${upload ? "uploads" : "questions"} with ads today.`,
+      box.append(make("p", `You already won your extra ${upload ? "uploads" : "questions"} with ads today.`,
         { className: "small" }));
       return;
     }
     const dots = make("div", null, { className: "dots", ariaLabel: `${a.watched} of ${a.needed} ads watched` });
     for (let i = 0; i < a.needed; i++) dots.append(make("span", null, { className: i < a.watched ? "on" : "" }));
     const errors = make("div");
-    const go = make("button", `▶ Watch ad ${a.watched + 1} of ${a.needed}`, { className: "btn ad", type: "button" });
+    const go = iconed("button", "play", `Watch ad ${a.watched + 1} of ${a.needed}`, { className: "btn ad", type: "button" });
     go.onclick = () => attempt(go, errors, async () => play(await send("/api/ads/start", { kind })));
-    box.append(make("h3", upload ? "📺 Get 1 extra upload now" : "📺 Get 1 extra question now"),
+    box.append(iconed("h3", "play", upload ? "Get 1 extra upload now" : "Get 1 extra question now", { className: "doorhead" }),
       make("p", upload
         ? `Watch ${a.needed} short ads (${a.seconds} seconds each) and upload one more course today.`
         : `Watch ${a.needed === 1 ? "1 short ad" : a.needed + " short ads"} (${a.seconds} seconds) `
@@ -559,7 +639,7 @@ function adBox(d, kind) {
   const play = ({ token, seconds }) => {
     const number = user.ads[kind].watched + 1, [emoji, title, text] = HOUSE_ADS[(number - 1) % HOUSE_ADS.length];
     const screen = make("div", null, { className: "adscreen", id: "ad-slot" });
-    screen.append(make("span", "AD", { className: "tag" }), make("div", emoji, { className: "big" }),
+    screen.append(make("span", "AD", { className: "tag" }), ic(emoji, "big"),
       make("b", title), make("span", text));
     const bar = make("div", null, { className: "bar" }), fill = make("i"); bar.append(fill);
     const words = make("p", "", { className: "small", style: "margin:8px 0 0" });
@@ -585,7 +665,7 @@ function adBox(d, kind) {
     d.addEventListener("close", () => clearInterval(timer));
   };
   const won = () => {
-    const b = make("button", upload ? "📤 Upload my course" : "💬 Ask Lumi now", { className: "btn gold", type: "button" });
+    const b = iconed("button", upload ? "upload" : "messages", upload ? "Upload my course" : "Ask Lumi now", { className: "btn gold", type: "button" });
     b.onclick = () => {
       d.close();
       start().then(() => {
@@ -594,13 +674,64 @@ function adBox(d, kind) {
         if (!upload) place?.focus();
       });
     };
-    box.replaceChildren(make("div", "🎉", { className: "big-emoji" }),
+    box.replaceChildren(ic("sparkles", "big-emoji"),
       make("h3", upload ? "You won 1 extra upload!" : "You won 1 extra question!"),
-      make("p", upload ? "Upload your course now. Lumi is ready! ✨" : "Ask Lumi anything. ✨",
+      make("p", upload ? "Upload your course now. Lumi is ready!" : "Ask Lumi anything.",
         { className: "small" }), b);
   };
   draw();
   return box;
+}
+
+// ---------- "About you": new members answer once, right after sign up ----------
+async function aboutYou() {
+  let lists;
+  try { lists = await call("/api/profile/options"); } catch (e) { return; }
+  const d = make("dialog", null, { className: "popup about" });
+  d.addEventListener("cancel", e => e.preventDefault());      // Esc does not skip it
+  const top = make("div", null, { className: "sky top-art small-art" }); sky(top);
+  top.append(art(LUMI, "mascot"));
+  const inside = make("div", null, { className: "inside" });
+  const form = make("form", null, { className: "aboutform" }), errors = make("div");
+  inside.append(make("h2", "Welcome! Tell Lumi about you"),
+    make("p", "It takes 1 minute and helps Lumi make LumiLearn better for you. We never sell your answers."),
+    form);
+  const name = make("input", null, { type: "text", autocomplete: "name", maxLength: 80,
+                                     placeholder: "First name and last name", required: true });
+  const boxes = { full_name: name };
+  const wide = make("div", null, { className: "full" }); wide.append(...field("Full name", name));
+  form.append(wide);
+  for (const q of lists.questions) {
+    const pick = make("select", null, { required: true, name: q.name });
+    pick.append(make("option", "Choose…", { value: "", disabled: true, selected: true }));
+    q.choices.forEach(c => pick.append(make("option", c, { value: c })));
+    if (q.skip) pick.append(make("option", q.skip, { value: q.skip }));
+    boxes[q.name] = pick;
+    const cell = make("div"); cell.append(...field(q.label, pick)); form.append(cell);
+  }
+  // under 16: a parent or guardian must agree
+  const parent = make("label", null, { className: "check full", hidden: true });
+  const parentOk = make("input", null, { type: "checkbox" });
+  parent.append(parentOk, make("span", "I am under 16 and a parent or guardian agrees that I use LumiLearn."));
+  boxes.age_range.onchange = () => { parent.hidden = boxes.age_range.value !== "Under 16"; };
+  const news = make("label", null, { className: "check full" });
+  const newsOk = make("input", null, { type: "checkbox" });
+  news.append(newsOk, make("span", "Send me study tips and news by email (you can stop any time)."));
+  const go = make("button", "Save and start learning", { className: "btn wide" });
+  const end = make("div", null, { className: "full" }); end.append(go, errors);
+  form.append(parent, news, end);
+  form.onsubmit = e => {
+    e.preventDefault();
+    attempt(go, errors, async () => {
+      const data = { news_ok: newsOk.checked, parent_ok: parentOk.checked };
+      for (const [k, box] of Object.entries(boxes)) data[k] = box.value;
+      await send("/api/profile", data);
+      d.close(); d.remove();
+      user.ask_profile = false;
+    });
+  };
+  d.append(top, inside);
+  document.body.append(d); d.showModal();
 }
 
 function showLimit(kind, tomorrowIn) {
@@ -610,24 +741,24 @@ function showLimit(kind, tomorrowIn) {
   const top = make("div", null, { className: "sky top-art" }); sky(top);
   top.append(art(LUMI, "mascot"));
   const inside = make("div", null, { className: "inside" });
-  const clock = countdown(ends, `🌙 New free ${uploads ? "uploads" : "questions"} in`, "clock");
+  const clock = countdown(ends, `New free ${uploads ? "uploads" : "questions"} in`, "clock", "moon");
   clock.addEventListener("ended", newDay);
   inside.append(
     make("h2", uploads ? `You used your ${app.free_uploads} free uploads today` 
       : `You asked your ${app.free_questions} free questions today`),
     make("p", uploads
-      ? "Great work! ✨ The free plan has " + app.free_uploads + " course uploads a day. "
-        + "Go Premium for unlimited uploads, or come back tomorrow."
-      : "You are so curious! ✨ The free plan has " + app.free_questions + " questions a day. "
-        + "Go Premium for unlimited questions, or come back tomorrow."),
+      ? "Great work! The free plan has " + app.free_uploads + " course uploads a day. "
+        + "Go Premium for unlimited uploads, or wait for the 24-hour timer."
+      : "You are so curious! The free plan has " + app.free_questions + " questions a day. "
+        + "Go Premium for unlimited questions, or wait for the 24-hour timer."),
     clock);
   const errors = make("div");
-  const go = make("button", user.offer_left ? `🎁 Go Premium · ${app.intro_price} first month`
-    : `⭐ Go Premium · ${app.price}`, { className: "btn gold" });
+  const go = iconed("button", user.offer_left ? "gift" : "star", user.offer_left
+    ? `Go Premium · ${app.intro_price} first month` : `Go Premium · ${app.price}`, { className: "btn gold" });
   go.onclick = () => Site.goPremium(app, go, errors);
-  const wait = make("button", "I'll wait until tomorrow", { className: "btn ghost" });
+  const wait = make("button", "I'll wait", { className: "btn ghost" });
   wait.onclick = () => d.close();
-  const practise = make("p", "Meanwhile, you can still practise your cards for free! 🃏",
+  const practise = make("p", "Meanwhile, you can still practise your cards for free!",
     { className: "small", style: "margin:14px 0 0" });
   if (user.plan !== "pro" && user.ads) inside.append(adBox(d, uploads ? "upload" : "question"));
   inside.append(go, wait, errors, practise);
@@ -643,8 +774,8 @@ function bubble(chat, who, text, source) {
   if (who === "lumi") m.append(art(LUMI, "avatar"));
   const b = make("div", text, { className: "bubble" });
   if (source !== undefined) b.append(make("br"), source
-    ? make("span", "📖 From your course · " + source, { className: "source book" })
-    : make("span", "💡 Not in your course. Lumi explained it from what it knows.",
+    ? iconed("span", "book-2", "From your course · " + source, { className: "source book" })
+    : iconed("span", "lamp-2", "Not in your course. Lumi explained it from what it knows.",
       { className: "source mind" }));
   m.append(b); chat.append(m); chat.scrollTop = chat.scrollHeight;
   return m;
@@ -652,9 +783,9 @@ function bubble(chat, who, text, source) {
 
 function tutorCard() {
   const info = app.actions.ask;
-  const c = card("💬", info.title, "Ask anything. Lumi answers in easy words and shows the page.");
+  const c = card("messages", info.title, "Ask anything. Lumi answers in easy words and shows the page.");
   const chat = make("div", null, { className: "chat" }), errors = make("div");
-  bubble(chat, "lumi", "Hi! I'm Lumi ✨ Ask me anything about your course, or anything you're curious about.");
+  bubble(chat, "lumi", "Hi! I'm Lumi. Ask me anything about your course, or anything you're curious about.");
   const form = make("form", null, { className: "ask" });
   const box = make("input", null, { type: "text", name: "question", maxLength: 500,
     placeholder: "e.g. What is overfitting?", autocomplete: "off" });
@@ -670,7 +801,7 @@ function tutorCard() {
     e.preventDefault();
     const question = box.value.trim();
     if (!question) return;
-    if (user.questions_left === 0) return showLimit("questions", user.tomorrow_in);
+    if (user.questions_left === 0) return showLimit("questions", user.questions_in);
     attempt(button, errors, async () => {
       bubble(chat, "me", question); box.value = "";
       const thinking = make("div", null, { className: "msg lumi" });
@@ -716,8 +847,8 @@ function showResult(j, place, fresh = false) {
       bubble(chat, "lumi", b.text, b.where || null); place.append(chat);
     } else if (b.type === "round") {
       if (fresh && b.ids.length) {                 // a brand new quiz: play it now
-        startRound(b.ids);
-        const go = make("button", "🎯 Play my quiz now", { className: "btn wide" });
+        startRound(b.ids, j.id);                 // j.id = this quiz's number, for the server
+        const go = iconed("button", "school-bell", "Play my quiz now", { className: "btn wide" });
         go.onclick = () => cardsPlace.scrollIntoView({ behavior: "smooth" });
         place.append(go);
       }
@@ -725,7 +856,8 @@ function showResult(j, place, fresh = false) {
   }
   for (const f of j.files) {
     const p = make("p");
-    p.append(make("a", "⬇ Download " + f.name, { href: "/api/files/" + f.id })); place.append(p);
+    p.append(iconed("a", "arrow-up", "Download " + f.name, { href: "/api/files/" + f.id, className: "download" }));
+    place.append(p);
   }
   if (app.cards) refreshCards();
 }
@@ -738,18 +870,19 @@ function getRound() {
 function saveRound(r) {
   if (r) localStorage.setItem(roundKey(), JSON.stringify(r)); else localStorage.removeItem(roundKey());
 }
-function startRound(ids) { saveRound({ ids, at: 0, right: 0, skipped: 0, missed: [] }); }
+function startRound(ids, quiz) { saveRound({ ids, quiz, at: 0, right: 0, skipped: 0, missed: [] }); }
 
 // ---------- practice cards ----------
 let cardsPlace, today = { right: 0, done: 0 };
 function practiceCard() {
-  cardsPlace = card("🃏", "Practice today", "Hard questions come back soon. Easy ones come back later.");
+  cardsPlace = card("vocabulary", "Practice today", "Hard questions come back soon. Easy ones come back later.");
   refreshCards();
   return cardsPlace;
 }
 function resetCards(title, sub) {
   const h = cardsPlace.querySelector("h2");
-  h.replaceChildren(make("span", title[0], { className: "icon" }), title[1]);
+  const box = make("span", null, { className: "icon" }); box.append(ic(title[0]));
+  h.replaceChildren(box, title[1]);
   fillTimer();
   cardsPlace.replaceChildren(h, make("p", sub, { className: "sub" }));
 }
@@ -760,7 +893,7 @@ function fillTimer() {
   if (!h) return;
   h.querySelector(".mini-timer")?.remove();
   if (user.plan === "pro" || user.uploads_left !== 0) return;
-  const t = countdown(Date.now() + user.tomorrow_in * 1000, "⏳", "mini-timer");
+  const t = countdown(Date.now() + user.tomorrow_in * 1000, "", "mini-timer", "clock");
   t.title = "Your free uploads come back in";
   t.addEventListener("ended", newDay);
   h.append(t);
@@ -777,11 +910,12 @@ async function refreshCards() {
     }
     return showScore(round);
   }
-  const { card: q, plan, topics } = await call("/api/cards");
-  resetCards(["🃏", "Practice today"], "Hard questions come back soon. Easy ones come back later.");
+  const { card: q, plan, topics, next_in_days, later } = await call("/api/cards");
+  resetCards(["vocabulary", "Practice today"], "Hard questions come back soon. Easy ones come back later.");
+  if (!q) return allDone(next_in_days, later);      // nothing to answer: a clean, happy box
   const top = make("div", null, { className: "quizhead" });
   top.append(make("span", plan, { className: "small", style: "font-weight:500" }));
-  if (today.done) top.append(make("span", `✅ ${today.right} / ${today.done}`, { className: "scorechip" }));
+  if (today.done) top.append(iconed("span", "check", `${today.right} / ${today.done}`, { className: "scorechip" }));
   cardsPlace.append(top);
   for (const t of topics.slice(0, 5)) {
     const box = make("div", null, { className: "topic" }), row = make("div", null, { className: "row" });
@@ -790,21 +924,40 @@ async function refreshCards() {
     row.append(make("span", t.topic), make("span", t.score + "%")); box.append(row, bar);
     cardsPlace.append(box);
   }
-  if (!q) {
-    const e = make("div", null, { className: "empty" });
-    e.append(make("div", "🌙", { className: "emoji" }), make("p", "No cards for now. Upload a course to make some!"));
-    return cardsPlace.append(e);
-  }
   showQuestion(q, null);
+}
+
+// the box when there is nothing left to answer today
+function allDone(nextInDays, later) {
+  const box = make("div", null, { className: "alldone" });
+  const go = iconed("button", "upload", "Make a new quiz", { className: "btn ghost", type: "button" });
+  go.onclick = () => document.getElementById("doc")?.closest(".card")
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!later && !today.done) {                     // a brand new member: no cards at all yet
+    box.append(ic("book-2", "emoji"), make("h3", "No cards yet"),
+      make("p", "Upload a course and Lumi makes your first quiz. Your cards will wait for you here.",
+        { className: "small" }), go);
+    return cardsPlace.append(box);
+  }
+  const when = !nextInDays ? "later" : nextInDays === 1 ? "tomorrow" : `in ${nextInDays} days`;
+  const badge = make("span", null, { className: "done-badge" }); badge.append(ic("check"));
+  box.append(badge, make("h3", "All done for today!"),
+    make("p", today.done
+      ? `Well done! You got ${today.right} of ${today.done} right.`
+      : "You have no cards to answer right now.", { className: "small" }),
+    make("p", later ? `Lumi will bring ${later} ${later === 1 ? "card" : "cards"} back ${when}, `
+      + "just before you forget them." : "Make a quiz to get new cards.", { className: "small" }),
+    go);
+  cardsPlace.append(box);
 }
 
 function showQuestion(q, round) {
   if (round) {
     const total = round.ids.length - round.skipped, number = round.at - round.skipped + 1;
-    resetCards(["🎯", "Your quiz"], "Answer every question. Your score comes at the end.");
+    resetCards(["school-bell", "Your quiz"], "Answer every question. Your score comes at the end.");
     const head = make("div", null, { className: "quizhead" });
     head.append(make("span", `Question ${number} of ${total}`),
-                make("span", `✅ ${round.right} right`, { className: "scorechip" }));
+                iconed("span", "check", `${round.right} right`, { className: "scorechip" }));
     const bar = make("div", null, { className: "bar" }), fill = make("i");
     fill.style.width = ((number - 1) / total * 100) + "%"; bar.append(fill);
     cardsPlace.append(head, bar);
@@ -819,7 +972,7 @@ function showQuestion(q, round) {
   buttons.forEach(b => b.onclick = async () => {
     buttons.forEach(x => x.disabled = true);
     try {
-      const a = await send("/api/cards", { id: q.id, choice: b.dataset.choice });
+      const a = await send("/api/cards", { id: q.id, choice: b.dataset.choice, quiz: round?.quiz });
       buttons.forEach(x => { if (x.dataset.choice === a.answer) x.classList.add("right"); });
       if (!a.right) b.classList.add("wrong");
       let last = false;
@@ -827,11 +980,11 @@ function showQuestion(q, round) {
         if (a.right) round.right++; else round.missed.push({ question: q.question, answer: a.answer });
         round.at++; saveRound(round); last = round.at >= round.ids.length;
       } else { today.done++; if (a.right) today.right++; }
-      const next = make("button", last ? "See my score 🏆" : "Next question →", { className: "btn" });
+      const next = make("button", last ? "See my score" : "Next question →", { className: "btn" });
       next.style.marginTop = "12px"; next.onclick = refreshCards;
-      after.append(note((a.right ? "✨ Right! " : "Not quite. The answer is: " + a.answer + ". ")
+      after.append(note((a.right ? "Right! " : "Not quite. The answer is: " + a.answer + ". ")
         + a.explanation, a.right ? "good" : "bad"),
-        make("p", `📖 ${a.where || "page " + a.page}: “${a.quote}”`, { className: "small" }), next);
+        make("p", `${a.where || "page " + a.page}: “${a.quote}”`, { className: "small" }), next);
     } catch (error) { after.append(note(error.message, "bad")); }
   });
   cardsPlace.append(...buttons, after);
@@ -840,29 +993,37 @@ function showQuestion(q, round) {
 async function showScore(round) {
   const total = round.ids.length - round.skipped;
   if (total <= 0) { saveRound(null); return refreshCards(); }
-  if (!round.saved) {                              // keep the score, once
-    try { await send("/api/scores", { right: round.right, total }); round.saved = true; saveRound(round); }
-    catch (e) { /* we try again next time */ }
+  if (!round.result && !round.saved) {            // the server counts the score, once
+    try {
+      round.result = await send("/api/scores", { quiz: round.quiz, right: round.right, total });
+      saveRound(round);
+    } catch (e) { /* we try again next time */ }
     refreshProgress();
   }
-  const percent = Math.round(round.right / total * 100);
-  const [stars, words] = percent === 100 ? ["⭐⭐⭐", "Perfect! You are glowing! ✨"]
-    : percent >= 80 ? ["⭐⭐⭐", "Brilliant work!"] : percent >= 50 ? ["⭐⭐", "Good job! A little more practice."]
-    : ["⭐", "Nice try! Lumi will help you with the hard ones."];
-  resetCards(["🏆", "Your score"], "Here is how you did in this quiz.");
+  const r = round.result || { right: round.right, wrong: total - round.right, total,
+                              percent: Math.round(round.right / total * 100), change: null };
+  const percent = r.percent;
+  const [stars, words] = percent === 100 ? [3, "Perfect! You are glowing!"]
+    : percent >= 80 ? [3, "Brilliant work!"] : percent >= 50 ? [2, "Good job! A little more practice."]
+    : [1, "Nice try! Lumi will help you with the hard ones."];
+  resetCards(["trophy", "Your score"], "Here is how you did in this quiz.");
   const box = make("div", null, { className: "score" });
   const ring = make("div", null, { className: "ring" }), inner = make("div");
   ring.style.setProperty("--p", percent);
-  inner.append(make("b", `${round.right}/${total}`), make("span", percent + "% right"));
+  inner.append(make("b", `${r.right}/${r.total}`), make("span", percent + "% right"));
   ring.append(inner);
-  box.append(ring, make("div", stars, { className: "stars" }), make("h3", words),
-    make("p", `You answered ${round.right} out of ${total} questions right.`, { className: "small" }));
+  const starRow = make("div", null, { className: "stars", ariaLabel: `${stars} of 3 stars` });
+  for (let i = 0; i < 3; i++) starRow.append(ic("star", i < stars ? "on" : ""));
+  const counts = make("div", null, { className: "rw" });
+  counts.append(iconed("span", "check", `${r.right} right`, { className: "rw-good" }),
+                iconed("span", "x", `${r.wrong} wrong`, { className: "rw-bad" }));
+  box.append(ring, starRow, make("h3", words), counts, improvement(r.change, r.previous, percent));
   if (round.missed.length) {
     const m = make("div", null, { className: "missed" });
-    m.append(make("b", "📝 Learn these again (they come back tomorrow):"));
+    m.append(make("b", "Learn these again (they come back tomorrow):"));
     round.missed.forEach(x => {
       const d = make("div"); d.append(make("div", x.question, { style: "font-weight:700" }),
-        make("div", "✅ " + x.answer, { style: "color:var(--good)" })); m.append(d);
+        iconed("div", "check", x.answer, { className: "answer" })); m.append(d);
     });
     box.append(m);
   }
@@ -875,28 +1036,57 @@ async function showScore(round) {
 // ---------- your progress (numbers and your last scores) ----------
 let progressPlace;
 function progressCard() {
-  progressPlace = card("📈", "Your progress", "Every glow counts. Here is how you are growing.");
+  progressPlace = card("chart", "Your progress", "Every glow counts. Here is how you are growing.");
   refreshProgress();
   return progressPlace;
 }
+// "You improved by 20 points": compares this quiz with the one before
+function improvement(change, previous, now) {
+  const p = make("p", null, { className: "improve" });
+  if (change === null || change === undefined) {
+    p.classList.add("first");
+    p.append(ic("sparkles"), make("span", "Your first score! Do another quiz and Lumi shows how much you improve."));
+  } else if (change > 0) {
+    p.classList.add("up");
+    p.append(ic("arrow-up"), make("span", `You improved by ${change} points! Last quiz ${previous}% → this quiz ${now}%.`));
+  } else if (change === 0) {
+    p.append(ic("check"), make("span", `Same score as last time (${now}%). Keep going!`));
+  } else {
+    p.classList.add("down");
+    p.append(ic("rotate"), make("span", `${-change} points lower than last time (${previous}% → ${now}%). `
+      + "Lumi will bring the hard questions back."));
+  }
+  return p;
+}
+
 async function refreshProgress() {
   if (!progressPlace) return;
   let s;
   try { s = await call("/api/stats"); } catch (e) { return; }
   const h = progressPlace.querySelector("h2"), sub = progressPlace.querySelector(".sub");
-  const tiles = make("div", null, { className: "stats" });
-  [[s.cards, "cards"], [s.mastered, "mastered"], [s.accuracy === null ? "–" : s.accuracy + "%", "right answers"],
-   [s.quizzes, "quizzes done"]].forEach(([n, label]) => {
-    const t = make("div", null, { className: "stat" }); t.append(make("b", String(n)), make("span", label));
-    tiles.append(t);
-  });
-  progressPlace.replaceChildren(h, sub, tiles);
-  if (!s.last.length) {
-    progressPlace.append(note("Finish your first quiz to see your scores here. 🌱", "warn"));
+  progressPlace.replaceChildren(h, sub);
+  if (!s.latest) {
+    progressPlace.append(note("Finish your first quiz to see your score, your right and wrong answers, "
+      + "and how much you improve.", "warn"));
     return;
   }
-  progressPlace.append(make("p", "Your last scores", { style: "font-weight:800;margin:18px 0 0" }));
-  const spark = make("div", null, { className: "spark" });
+  // 1. your LAST quiz (this part changes after every quiz)
+  const L = s.latest;
+  progressPlace.append(make("p", `Your last quiz · ${L.day}`, { className: "ptitle" }));
+  const tiles = make("div", null, { className: "stats" });
+  const change = s.previous === null ? null : L.percent - s.previous;
+  [[L.right, "right", "good"], [L.wrong, "wrong", "bad"], [L.percent + "%", "score", ""],
+   [change === null ? "–" : (change > 0 ? "+" : "") + change, "vs last quiz", change > 0 ? "good" : change < 0 ? "bad" : ""]]
+    .forEach(([n, label, look]) => {
+      const t = make("div", null, { className: "stat " + look }); t.append(make("b", String(n)), make("span", label));
+      tiles.append(t);
+    });
+  progressPlace.append(tiles, improvement(change, s.previous, L.percent));
+  if (s.average_before !== null)
+    progressPlace.append(make("p", `Your average before this quiz: ${s.average_before}%.`, { className: "small" }));
+  // 2. the little bar chart of your last quizzes
+  progressPlace.append(make("p", "Your last scores", { className: "ptitle" }));
+  const spark = make("div", null, { className: "scorebars" });
   s.last.forEach(x => {
     const col = make("div"), bar = make("i");
     bar.style.height = Math.max(6, x.right / x.total * 60) + "px";
@@ -905,6 +1095,35 @@ async function refreshProgress() {
     spark.append(col);
   });
   progressPlace.append(spark);
+  // 3. past quizzes: open one to see the questions and your answers (kept 7 days)
+  progressPlace.append(make("p", "Past quizzes", { className: "ptitle" }));
+  const list = make("div", null, { className: "pastlist" });
+  [...s.last].reverse().forEach(x => {
+    const row = make("details", null, { className: "past" }), head = make("summary");
+    head.append(make("span", x.day), make("b", `${x.right}/${x.total} · ${x.percent}%`),
+                make("span", `${x.wrong} wrong`, { className: "small" }));
+    row.append(head);
+    row.addEventListener("toggle", async () => {
+      if (!row.open || row.dataset.loaded) return;
+      row.dataset.loaded = "1";
+      if (!x.quiz || !x.kept) return row.append(make("p", "The questions of this quiz were deleted after 7 days. "
+        + "Your score stays.", { className: "small" }));
+      try {
+        const { answers } = await call("/api/quizzes/" + x.quiz);
+        answers.forEach(a => {
+          const d = make("div", null, { className: "pastq " + (a.right ? "good" : "bad") });
+          d.append(make("b", a.question),
+            iconed("div", a.right ? "check" : "x", "Your answer: " + a.chosen, { className: "mine" }));
+          if (!a.right) d.append(iconed("div", "check", "Right answer: " + a.answer, { className: "answer" }));
+          row.append(d);
+        });
+      } catch (e) { row.append(note(e.message, "bad")); }
+    });
+    list.append(row);
+  });
+  progressPlace.append(list,
+    make("p", `All time: ${s.quizzes} ${s.quizzes === 1 ? "quiz" : "quizzes"} · ${s.cards} cards · ${s.mastered} mastered`
+      + (s.accuracy === null ? "" : ` · ${s.accuracy}% right in all your practice`), { className: "small alltime" }));
 }
 
 // ---------- a little tip from Lumi ----------
@@ -918,7 +1137,7 @@ const TIPS = [
 ];
 function tipCard() {
   const c = make("section", null, { className: "card tip" }), words = make("div");
-  words.append(make("b", "💡 Lumi's tip of the day"),
+  words.append(iconed("b", "lamp-2", "Lumi's tip of the day", { className: "doorhead" }),
                make("p", TIPS[new Date().getDate() % TIPS.length]));
   const more = make("a", "Read the FAQ →", { href: "/faq", style: "color:var(--glow);font-weight:700" });
   words.append(more);
@@ -929,7 +1148,7 @@ function tipCard() {
 // ---------- plan, log out, delete ----------
 let accountPlace;
 function accountCard() {
-  accountPlace = card(user.plan === "pro" ? "⭐" : "🌱", "Your plan");
+  accountPlace = card(user.plan === "pro" ? "star" : "user-scan", "Your plan");
   accountPlace.id = "plan";
   fillAccount();
   return accountPlace;
@@ -938,7 +1157,7 @@ function fillAccount() {
   const c = accountPlace, h = c.querySelector("h2"), errors = make("div");
   c.replaceChildren(h);
   if (user.plan === "pro") {
-    c.append(make("p", "Premium: unlimited uploads and questions. Thank you! ⭐"));
+    c.append(make("p", "Premium: unlimited uploads and questions. Thank you!"));
   } else {
     c.append(make("p", "Free plan. Here is what you have left today:", { className: "small" }));
     const meter = (label, left, all) => {
@@ -948,13 +1167,13 @@ function fillAccount() {
       fill.style.width = Math.min(100, (all - left) / all * 100) + "%"; bar.append(fill);
       m.append(row, bar); return m;
     };
-    c.append(meter("📤 Uploads", user.uploads_left, user.uploads_total),
-             meter("💬 Questions", user.questions_left, user.questions_total));
+    c.append(meter("Uploads", user.uploads_left, user.uploads_total),
+             meter("Questions", user.questions_left, user.questions_total));
   }
   const row = make("div", null, { className: "row" }); row.style.marginTop = "16px";
   if (app.can_pay) {
     const b = make("button", user.plan === "pro" ? "Card, invoices or cancel"
-      : user.offer_left ? `🎁 Go Premium · ${app.intro_price} first month` : `⭐ Go Premium · ${app.price}`,
+      : user.offer_left ? `Go Premium · ${app.intro_price} first month` : `Go Premium · ${app.price}`,
       { className: user.plan === "pro" ? "btn ghost" : "btn gold" });
     b.onclick = () => Site.goPremium(app, b, errors);
     row.append(b);
@@ -988,7 +1207,7 @@ async function refreshMe() {                     // update "jobs left" after eac
 
 // ---------- the last jobs ----------
 let jobsPlace;
-function jobsCard() { jobsPlace = card("🕘", "Your last jobs"); fillJobs(); return jobsPlace; }
+function jobsCard() { jobsPlace = card("file-cv", "Your last jobs"); fillJobs(); return jobsPlace; }
 async function fillJobs() {
   const h = jobsPlace.querySelector("h2"), out = make("div");
   const jobs = await call("/api/jobs");
