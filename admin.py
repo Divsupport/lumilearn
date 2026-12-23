@@ -44,10 +44,23 @@ elif what == "history" and len(sys.argv) > 2:       # the diary of one member
     for r in reversed(rows):
         words = track.WORDS.get(r["action"], r["action"])
         print(f'{r["at"]:%d %b %Y %H:%M}  {words}' + (f': {r["detail"]}' if r["detail"] else ""))
+elif what == "crowd" and len(sys.argv) > 2:         # for crowd.py: test members, already logged in
+    from web import short
+    for _ in range(min(int(sys.argv[2]), 1000)):
+        email = f"crowd-{secrets.token_hex(6)}@example.test"
+        user = db.one("INSERT INTO users (email, password) VALUES (%s, 'no-login') RETURNING id", email)
+        token = secrets.token_urlsafe(32)
+        db.do("INSERT INTO sessions (token, user_id, ends) VALUES (%s, %s, now() + interval '1 day')",
+              short(token), user["id"])
+        print("TOKEN", token)
+elif what == "crowd-clean":                          # after the crowd test: delete the test members
+    n = db.do("DELETE FROM users WHERE email LIKE 'crowd-%%@example.test'")
+    print(f"{n} test members deleted (with their jobs and diary).")
 elif what == "forget-test-payments":                  # once, when you switch to real money
     n = db.do("UPDATE users SET plan = 'free', stripe_customer = NULL")
     print(f"{n} members are on the free plan again. Test payments are forgotten.")
 else:
     print("Use:  admin.py stats\n      admin.py password someone@example.com\n"
           "      admin.py messages\n      admin.py people\n"
-          "      admin.py history someone@example.com\n      admin.py forget-test-payments")
+          "      admin.py history someone@example.com\n      admin.py crowd 100\n"
+          "      admin.py crowd-clean\n      admin.py forget-test-payments")
