@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loading...</title>
+<style>
+  /* the clothes: colours, sizes, spaces */
+  :root { --c: #3a4a9a; }
+  * { box-sizing: border-box; }
+  body { font: 17px/1.5 system-ui, sans-serif; margin: 0; background: #f4f6fa; color: #1d2330; }
+  header { background: var(--c); color: #fff; padding: 16px 20px; display: flex; gap: 12px;
+           align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 24px; margin: 0; flex: 1; }
+  main { max-width: 820px; margin: 0 auto; padding: 16px; }
+  .card { background: #fff; border: 1px solid #dde3ec; border-radius: 12px; padding: 18px;
+          margin: 14px 0; }
+  h2 { margin: 0 0 10px; font-size: 20px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  input, textarea, select { width: 100%; font: inherit; padding: 10px; border-radius: 8px;
+          border: 1px solid #8a96a8; background: #fff; color: inherit; }
+  input[type=checkbox] { width: 22px; height: 22px; vertical-align: middle; margin-right: 8px; }
+  textarea { min-height: 120px; }
+  button { font: inherit; font-weight: 700; padding: 11px 16px; border-radius: 8px; border: 0;
+           background: var(--c); color: #fff; cursor: pointer; margin: 12px 8px 0 0; }
+  button.light { background: #fff; color: var(--c); border: 1px solid var(--c); }
+  button:disabled { opacity: .5; }
+  .small { font-size: 14px; color: #56637a; }
+  .bad { background: #fdecea; color: #8f2115; border-radius: 8px; padding: 10px; }
+  .good { background: #e6f5ec; color: #1a5c37; border-radius: 8px; padding: 10px; }
+  .warn { background: #fdf3df; color: #6f4708; border-radius: 8px; padding: 10px; }
+  .wide { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 7px; border-bottom: 1px solid #e3e8f0; vertical-align: top; }
+  .text { white-space: pre-wrap; margin: 8px 0; }
+  .option { display: block; width: 100%; text-align: left; background: #fff; color: #1d2330;
+            border: 1px solid #8a96a8; font-weight: 400; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><span id="person"></span></header>
+<main id="main"></main>
+<footer class="small" style="text-align:center;padding:20px">
+  <a href="/legal">Legal, privacy and terms</a>
+</footer>
+<script>
+// ---------- little helpers ----------
+// make("p", "Hello") builds one piece of the page. Text is always safe text, never code.
+function make(tag, text, more = {}) {
+  const e = document.createElement(tag);
+  if (text !== undefined && text !== null) e.textContent = text;
+  Object.assign(e, more);
+  return e;
+}
+function card(title) {
+  const c = make("section"); c.className = "card";
+  if (title) c.append(make("h2", title));
+  main.append(c);
+  return c;
+}
+async function call(path, options) {              // talk to our front desk (web.py)
+  const reply = await fetch(path, options);
+  const data = await reply.json().catch(() => ({ error: "No answer. Try again." }));
+  if (!reply.ok) throw new Error(data.error || "Something broke. Try again.");
+  return data;
+}
+const send = (path, data = {}) => call(path, { method: "POST",
+  headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+async function attempt(button, place, work) {     // press once, show errors in red
+  button.disabled = true; place.replaceChildren();
+  try { await work(); }
+  catch (error) { place.append(make("p", error.message, { className: "bad" })); }
+  button.disabled = false;
+}
+const main = document.getElementById("main");
+let app, user, watching = 0;
+
+// ---------- start ----------
+async function start() {
+  watching++;
+  ({ app, user } = await call("/api/me"));
+  document.title = app.name;
+  document.documentElement.style.setProperty("--c", app.color);
+  document.getElementById("title").textContent = app.emoji + " " + app.name;
+  document.getElementById("person").textContent = user ? user.email : "";
+  main.replaceChildren();
+  if (user) showApp(); else showDoor();
+}
+
+// ---------- the door: make an account or log in ----------
+function showDoor() {
+  const c = card(app.tagline);
+  c.append(make("p", app.warning, { className: "warn" }));
+  const email = make("input", null, { type: "email", autocomplete: "email", id: "email" });
+  const password = make("input", null, { type: "password", id: "password",
+    autocomplete: "current-password" });
+  const agree = make("input", null, { type: "checkbox", id: "agree" });
+  const agreeLabel = make("label"); agreeLabel.append(agree, "New here? I accept the terms.");
+  const errors = make("div");
+  const join = make("button", "Make an account");
+  const enter = make("button", "Log in", { className: "light" });
+  c.append(make("label", "Email", { htmlFor: "email" }), email,
+           make("label", "Password (8 letters or more)", { htmlFor: "password" }), password,
+           agreeLabel, join, enter, errors);
+  const both = () => ({ email: email.value, password: password.value });
+  join.onclick = () => attempt(join, errors, async () => {
+    if (!agree.checked) throw new Error("Please accept the terms first.");
+    await send("/api/signup", both()); await start();
+  });
+  enter.onclick = () => attempt(enter, errors, async () => {
+    await send("/api/login", both()); await start();
+  });
+  const p = card("Prices");
+  p.append(make("p", `Free: ${app.free} jobs a day. Pro: ${app.pro} jobs a day for ${app.price}.`));
+}
+
+// ---------- the app ----------
+function showApp() {
+  if (new URLSearchParams(location.search).get("paid")) {
+    history.replaceState(null, "", "/");
+    const thanks = card(); thanks.append(make("p",
+      "Thank you! Your Pro plan starts in a few seconds.", { className: "good" }));
+    setTimeout(start, 4000);
+  }
+  if (app.cards) showCards();
+  for (const [action, info] of Object.entries(app.actions)) showForm(action, info);
+  showOldJobs();
+  showAccount();
+}
+
+function showForm(action, info) {
+  const c = card(info.title), form = make("form"), errors = make("div"), out = make("div");
+  for (const f of info.fields) {
+    const id = action + "-" + f.name;
+    let box;
+    if (f.type === "long") box = make("textarea", f.start || "");
+    else if (f.type === "choice") {
+      box = make("select");
+      for (const o of f.options) box.append(make("option", o, { value: o }));
+    } else box = make("input", null, { type: f.type === "text" ? "text" : f.type });
+    if (f.type === "file") box.accept = f.accept;
+    if (f.type === "checkbox") box.value = "yes";
+    if (f.start && f.type !== "long") box.value = f.start;
+    box.name = f.name; box.id = id;
+    if (f.type === "checkbox") {
+      const l = make("label"); l.append(box, f.label); form.append(l);
+    } else form.append(make("label", f.label, { htmlFor: id }), box);
+  }
+  const button = make("button", info.button);
+  form.append(button);
+  c.append(form, errors, out);
+  form.onsubmit = event => {
+    event.preventDefault();
+    attempt(button, errors, async () => {
+      const data = new FormData(form); data.append("action", action);
+      const { id } = await call("/api/jobs", { method: "POST", body: data });
+      await watch(id, out);
+    });
+  };
+}
+
+// ask "is it ready?" every 2 seconds, a bit slower each time
+async function watch(id, place) {
+  const mine = watching;
+  for (let wait = 1500; mine === watching; wait = Math.min(wait * 1.2, 8000)) {
+    const j = await call("/api/jobs/" + id);
+    if (j.status === "done" || j.status === "failed") return showResult(j, place);
+    place.replaceChildren(make("p", j.status === "waiting"
+      ? `In line. ${j.before} before you.` : "Working on it...", { className: "warn" }));
+    await new Promise(r => setTimeout(r, wait));
+  }
+}
+
+function showResult(j, place) {
+  place.replaceChildren();
+  if (j.status === "failed") return place.append(make("p", j.error, { className: "bad" }));
+  for (const b of j.result.blocks) {
+    if (b.type === "table") {
+      const wide = make("div"), t = make("table"), top = make("tr"); wide.className = "wide";
+      b.head.forEach(x => top.append(make("th", x))); t.append(top);
+      for (const row of b.rows) {
+        const r = make("tr"); row.forEach(x => r.append(make("td", String(x)))); t.append(r);
+      }
+      wide.append(t); place.append(wide);
+    } else place.append(make("p", b.text, { className: "text " + (b.look || "") }));
+  }
+  for (const f of j.files) {
+    const p = make("p");
+    p.append(make("a", "⬇ Download " + f.name, { href: "/api/files/" + f.id })); place.append(p);
+  }
+  if (app.cards) refreshCards();
+}
+
+async function showOldJobs() {
+  const c = card("Your last jobs"), out = make("div");
+  const jobs = await call("/api/jobs");
+  if (!jobs.length) return c.append(make("p", "Nothing yet. Try something above!"));
+  for (const j of jobs) {
+    const b = make("button", "Open", { className: "light" }), p = make("p");
+    b.onclick = () => attempt(b, out, () => watch(j.id, out));
+    p.append(`${new Date(j.created).toLocaleString()}: ${app.actions[j.action]?.title || j.action}`
+             + ` (${j.status}) `, b);
+    c.append(p);
+  }
+  c.append(out);
+}
+
+// ---------- plan, log out, delete ----------
+function showAccount() {
+  const c = card("Your account"), errors = make("div");
+  c.append(make("p", `Plan: ${user.plan === "pro" ? "Pro" : "Free"}. Jobs left today: ${user.left}.`));
+  if (app.can_pay) {
+    const b = make("button", user.plan === "pro" ? "Card, invoices or cancel"
+      : `Go Pro: ${app.price}, order with payment`);
+    b.onclick = () => attempt(b, errors, async () => {
+      location.href = (await send("/api/pay")).url;
+    });
+    c.append(b);
+  }
+  const out = make("button", "Log out", { className: "light" });
+  out.onclick = () => attempt(out, errors, async () => { await send("/api/logout"); await start(); });
+  const bye = make("button", "Delete my account", { className: "light" });
+  bye.onclick = () => {
+    errors.replaceChildren(); bye.disabled = true;
+    const box = make("input", null, { type: "password", id: "bye" });
+    const sure = make("button", "Yes, delete everything"), more = make("div");
+    errors.append(make("label", "This stops your plan and deletes all your data. "
+      + "Write your password:", { htmlFor: "bye" }), box, sure, more);
+    sure.onclick = () => attempt(sure, more, async () => {
+      await send("/api/delete-me", { password: box.value }); await start();
+    });
+  };
+  c.append(out, bye, errors);
+}
+
+// ---------- quiz cards (only LumiLearn uses this) ----------
+let cardsPlace;
+function showCards() { cardsPlace = card("Practice today"); refreshCards(); }
+async function refreshCards() {
+  const { card: q, plan, topics } = await call("/api/cards");
+  cardsPlace.replaceChildren(make("h2", "Practice today"), make("p", plan, { className: "small" }));
+  if (topics.length) cardsPlace.append(make("p", "You know: "
+    + topics.map(t => `${t.topic} ${t.score}%`).join(", "), { className: "small" }));
+  if (!q) return;
+  cardsPlace.append(make("p", q.question, { style: "font-weight:700" }));
+  const after = make("div"), buttons = q.options.map(o => make("button", o, { className: "option" }));
+  buttons.forEach(b => b.onclick = async () => {
+    buttons.forEach(x => x.disabled = true);
+    const a = await send("/api/cards", { id: q.id, choice: b.textContent });
+    const next = make("button", "Next question"); next.onclick = refreshCards;
+    after.append(make("p", (a.right ? "✅ Right! " : "❌ The answer is: " + a.answer + ". ")
+      + a.explanation, { className: a.right ? "good" : "bad" }),
+      make("p", `📖 Page ${a.page}: "${a.quote}"`, { className: "small" }), next);
+  });
+  cardsPlace.append(...buttons, after);
+}
+
+start().catch(e => main.append(make("p", e.message, { className: "bad" })));
+</script>
+</body>
+</html>
