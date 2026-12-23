@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact us · LumiLearn</title>
+<meta name="description" content="Write to the LumiLearn team: questions, bugs, billing or privacy requests.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<header id="top"></header>
+<main>
+  <section class="sky">
+    <div class="hero small">
+      <div>
+        <span class="kicker">Contact us</span>
+        <h1>We'd love to <span class="glow">hear from you.</span></h1>
+        <p class="lead">A question, an idea, a bug, or a problem with your plan? Send us a
+          message. A real person reads every one.</p>
+      </div>
+      <span class="mascot" data-lumi></span>
+    </div>
+  </section>
+
+  <div class="wrap lift">
+    <div class="grid">
+      <section class="card">
+        <h2><span class="icon">✉️</span>Send us a message</h2>
+        <p class="sub">We usually answer within 2 working days.</p>
+        <form id="contact" novalidate>
+          <div class="grid even" style="gap:14px">
+            <div><label for="name">Your name</label>
+              <input type="text" id="name" name="name" maxlength="100" autocomplete="name" required></div>
+            <div><label for="email">Your email</label>
+              <input type="email" id="email" name="email" maxlength="200" autocomplete="email" required></div>
+          </div>
+          <label for="topic">What is it about?</label>
+          <select id="topic" name="topic">
+            <option>A question</option>
+            <option>A problem or bug</option>
+            <option>Billing and Premium</option>
+            <option>My data (privacy request)</option>
+            <option>An idea for Lumi</option>
+            <option>Something else</option>
+          </select>
+          <label for="text">Your message</label>
+          <textarea id="text" name="text" maxlength="4000" required
+            placeholder="Tell us everything. If something broke, what did you click?"></textarea>
+          <p class="small" id="count">0 / 4000</p>
+          <label class="check"><input type="checkbox" id="agree"><span>I agree that LumiLearn keeps my
+            message to answer me. See our <a href="/legal#privacy">privacy rules</a>.</span></label>
+          <input type="text" name="website" id="website" class="sr" tabindex="-1" autocomplete="off"
+            aria-hidden="true">
+          <button class="btn wide" id="go">Send my message ✨</button>
+          <div id="out"></div>
+        </form>
+      </section>
+
+      <div class="col">
+        <section class="card">
+          <h2><span class="icon">⏱️</span>Good to know</h2>
+          <div class="steps">
+            <div class="step"><b>Read the FAQ first</b><br>
+              <span class="small">Most answers are already in the <a href="/faq">FAQ</a>.</span></div>
+            <div class="step"><b>Tell us your account email</b><br>
+              <span class="small">So we can find your plan and your jobs quickly.</span></div>
+            <div class="step"><b>We answer by email</b><br>
+              <span class="small">Usually within 2 working days, Monday to Friday.</span></div>
+          </div>
+        </section>
+        <section class="card">
+          <h2><span class="icon">🔒</span>Your data</h2>
+          <p class="sub" style="margin:0">Want a copy of your data, or a correction? Choose
+            "My data" above. To delete everything right now, use the button "Delete my account"
+            in the app.</p>
+        </section>
+        <section class="card tip">
+          <span class="mascot" data-lumi></span>
+          <div><b>Lumi says:</b><p>"Every message makes me a little brighter. Thank you for
+            helping me grow!"</p></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<script src="/site.js"></script>
+<script>
+const form = document.getElementById("contact"), out = document.getElementById("out");
+const f = form.elements;
+const text = document.getElementById("text"), count = document.getElementById("count");
+text.oninput = () => { count.textContent = `${text.value.length} / 4000`; };
+Site.me.then(({ user }) => {                    // logged in? fill in the email for you
+  if (user && !f["email"].value) f["email"].value = user.email;
+});
+form.onsubmit = e => {
+  e.preventDefault();
+  const go = document.getElementById("go");
+  attempt(go, out, async () => {
+    if (!f["name"].value.trim()) throw new Error("Please write your name.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f["email"].value.trim()))
+      throw new Error("Please write a real email address.");
+    if (f["text"].value.trim().length < 10) throw new Error("Please write a little more (10 letters or more).");
+    if (!document.getElementById("agree").checked) throw new Error("Please tick the box first.");
+    await send("/api/contact", { name: f["name"].value, email: f["email"].value,
+      topic: f["topic"].value, text: f["text"].value, website: f["website"].value });
+    form.replaceChildren(note("Thank you! ✨ Your message is on its way. We will answer you by email soon.",
+      "good"), make("a", "← Back to the app", { href: "/", className: "btn ghost wide" }));
+  });
+};
+</script>
+</body>
+</html>

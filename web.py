@@ -1,7 +1,6 @@
 """web.py - the front desk. It greets people and writes down jobs. It never does slow work."""
 import hashlib
 import os
-import re
 import secrets
 from pathlib import Path
 from urllib.parse import quote
@@ -12,14 +11,20 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
+import auth
 import db
 import job
 import pay
+import track
 
-FREE = int(os.getenv("FREE_PER_DAY") or 3)            # jobs a day for free members
-PRO = int(os.getenv("PRO_PER_DAY") or 50)             # jobs a day for paying members
-EVERYBODY = int(os.getenv("ALL_PER_DAY") or 500)      # all members together: guards your bill
-MAX_MB = int(os.getenv("MAX_MB") or 20)
+# Free members: 3 uploads (quizzes) and 5 questions to Lumi a day. Premium (pro): no limit.
+FREE_UPLOADS = int(os.getenv("FREE_UPLOADS_PER_DAY") or 3)
+FREE_QUESTIONS = int(os.getenv("FREE_QUESTIONS_PER_DAY") or os.getenv("FREE_PER_DAY") or 5)
+EVERYBODY = int(os.getenv("ALL_PER_DAY") or 500)      # all FREE members together: guards your bill
+MAX_MB_FREE = int(os.getenv("MAX_MB_FREE") or 30)     # the biggest file for free members
+MAX_MB_PRO = int(os.getenv("MAX_MB_PRO") or 100)      # the biggest file for premium members
+IDLE = int(os.getenv("IDLE_MINUTES") or 30)           # no clicks for 30 minutes = logged out
+OFFER_HOURS = int(os.getenv("OFFER_HOURS") or 2)      # new members: a cheaper first month
 SAFE_COOKIE = pay.SITE.startswith("https")
 HERE = Path(__file__).parent
 
@@ -46,17 +51,25 @@ def short(token):
 
 
 def who(request):
-    """Look at the cookie and find the member. None = a stranger."""
+    """Look at the cookie and find the member. None = a stranger.
+    Nothing for 30 minutes (IDLE)? Then the cookie does not work any more."""
     token = request.cookies.get("session", "")
-    return db.one("""SELECT u.* FROM users u JOIN sessions s ON s.user_id = u.id
-                     WHERE s.token = %s AND s.ends > now()""", short(token)) if token else None
+    if not token:
+        return None
+    user = db.one("""SELECT u.*, s.seen < now() - interval '1 minute' AS stale
+                     FROM users u JOIN sessions s ON s.user_id = u.id
+                     WHERE s.token = %s AND s.ends > now()
+                     AND s.seen > now() - make_interval(mins => %s)""", short(token), IDLE)
+    if user and user["stale"]:                        # write "seen now" once a minute
+        db.do("UPDATE sessions SET seen = now() WHERE token = %s", short(token))
+    return user
 
 
-def let_in(user_id):
+def let_in(user_id, reply=None):
     token = secrets.token_urlsafe(32)
-    db.do("INSERT INTO sessions VALUES (%s, %s, now() + interval '30 days')",
+    db.do("INSERT INTO sessions (token, user_id, ends) VALUES (%s, %s, now() + interval '30 days')",
           short(token), user_id)
-    reply = answer({"ok": True})
+    reply = reply or answer({"ok": True})
     reply.set_cookie("session", token, max_age=30 * 86400, httponly=True,
                      secure=SAFE_COOKIE, samesite="lax")
     return reply
@@ -82,36 +95,10 @@ def takes_json(work):
     return handler
 
 
-def signup(request, data):
-    email = str(data.get("email", "")).strip().lower()
-    password = str(data.get("password", ""))
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 200:
-        return problem("Please write a real email address.")
-    if not 8 <= len(password) <= 200:
-        return problem("The password needs at least 8 letters.")
-    if too_often("signup " + request.client.host, int(os.getenv("SIGNUPS_PER_HOUR") or 10), 60):
-        return problem("Too many new accounts from your place. Try again later.", 429)
-    row = db.one("INSERT INTO users (email, password) VALUES (%s, %s) "
-                 "ON CONFLICT DO NOTHING RETURNING id", email, scramble(password))
-    if not row:
-        return problem("This email already has an account. Please log in.")
-    return let_in(row["id"])
-
-
-def login(request, data):
-    email = str(data.get("email", "")).strip().lower()[:200]
-    password = str(data.get("password", ""))[:200]
-    if too_often("login " + email, 10, 15) or too_often("login " + request.client.host, 50, 15):
-        return problem("Too many tries. Wait 15 minutes.", 429)
-    user = db.one("SELECT * FROM users WHERE email = %s", email)
-    kept = user["password"] if user else scramble("nobody")   # same speed for strangers
-    same = secrets.compare_digest(scramble(password, kept.split(":")[0]), kept)
-    if not user or not same:
-        return problem("Wrong email or password.", 401)
-    return let_in(user["id"])
-
-
 def logout(request):
+    user = who(request)
+    if user:
+        track.note(user["id"], user["email"], "logout")
     db.do("DELETE FROM sessions WHERE token = %s", short(request.cookies.get("session", "")))
     reply = answer({"ok": True})
     reply.delete_cookie("session")
@@ -120,36 +107,92 @@ def logout(request):
 
 # ---------- jobs ----------
 
-def used_today(line, user_id=None):
-    """Broken jobs do not count."""
+def used_today(line, user_id=None, action=None):
+    """How many jobs today. Broken jobs do not count."""
     sql = "SELECT count(*) AS n FROM jobs WHERE created >= date_trunc('day', now()) "
     if user_id:
-        return line.execute(sql + "AND status <> 'failed' AND user_id = %s",
-                            (user_id,)).fetchone()["n"]
+        return line.execute(sql + "AND status <> 'failed' AND user_id = %s AND action = %s",
+                            (user_id, action)).fetchone()["n"]
     return line.execute(sql).fetchone()["n"]
+
+
+def seconds_to_tomorrow(line):
+    """When the free uploads come back: at midnight (database time)."""
+    return int(line.execute("SELECT extract(epoch FROM date_trunc('day', now()) "
+                            "+ interval '1 day' - now()) AS s").fetchone()["s"])
+
+
+def uploads_allowed(line, user_id):
+    """3 free uploads a day, plus the ones won by watching ads (3 ads = 1 upload)."""
+    return FREE_UPLOADS + track.ads_today(line, user_id, "upload")[1]
+
+
+def questions_allowed(line, user_id):
+    """5 free questions a day, plus the ones won by watching ads (1 ad = 1 question)."""
+    return FREE_QUESTIONS + track.ads_today(line, user_id, "question")[1]
+
+
+def limit_reached(kind, line):
+    """The 'you used your free ...' answer. The page shows a nice popup for it."""
+    if kind == "uploads":
+        text = (f"You used your {FREE_UPLOADS} free uploads for today. "
+                "Go Premium for unlimited uploads, or come back tomorrow.")
+    else:
+        text = (f"You asked your {FREE_QUESTIONS} free questions for today. "
+                "Go Premium for unlimited questions, or come back tomorrow.")
+    return JSONResponse({"error": text, "limit": kind,
+                         "tomorrow_in": seconds_to_tomorrow(line)}, 429)
 
 
 def me(request):
     user = who(request)
     about = {"name": job.NAME, "emoji": job.EMOJI, "color": job.COLOR, "tagline": job.TAGLINE,
              "warning": job.WARNING, "price": job.PRICE, "actions": job.ACTIONS,
-             "free": FREE, "pro": PRO, "can_pay": pay.READY, "max_mb": MAX_MB,
-             "cards": hasattr(job, "CARDS")}
+             "free": FREE_UPLOADS, "free_uploads": FREE_UPLOADS,
+             "free_questions": FREE_QUESTIONS, "pro": "unlimited", "can_pay": pay.READY,
+             "max_mb": MAX_MB_PRO, "max_mb_free": MAX_MB_FREE, "max_mb_pro": MAX_MB_PRO,
+             "intro_price": job.INTRO_PRICE, "offer_hours": OFFER_HOURS,
+             "google": auth.GOOGLE_READY, "idle_minutes": IDLE, "cards": hasattr(job, "CARDS")}
     if not user:
         return answer({"app": about, "user": None})
+    uploads = questions = ads = all_uploads = all_questions = None   # None = unlimited (premium)
     with db.pool.connection() as line:
-        used = used_today(line, user["id"])
-    limit = PRO if user["plan"] == "pro" else FREE
-    return answer({"app": about, "user": {"email": user["email"], "plan": user["plan"],
-                                          "left": max(0, limit - used)}})
+        if user["plan"] != "pro":
+            all_uploads = uploads_allowed(line, user["id"])
+            all_questions = questions_allowed(line, user["id"])
+            uploads = max(0, all_uploads - used_today(line, user["id"], "quiz"))
+            questions = max(0, all_questions - used_today(line, user["id"], "ask"))
+            ads = {"upload": track.ads_info(line, user["id"], "upload"),
+                   "question": track.ads_info(line, user["id"], "question")}
+        tomorrow_in = seconds_to_tomorrow(line)
+    return answer({"app": about, "user": {
+        "email": user["email"], "plan": user["plan"], "google": user["google"],
+        "left": uploads, "uploads_left": uploads, "questions_left": questions,
+        "uploads_total": all_uploads, "questions_total": all_questions,
+        "tomorrow_in": tomorrow_in, "offer_left": offer_left(user), "ads": ads,
+        "remember": track.remember(user),
+        "max_mb": MAX_MB_PRO if user["plan"] == "pro" else MAX_MB_FREE}})
+
+
+def offer_left(user):
+    """Seconds left of the welcome gift (a cheaper first month). 0 = no gift."""
+    if user["plan"] == "pro" or not pay.INTRO_READY:
+        return 0
+    row = db.one("SELECT extract(epoch FROM created + make_interval(hours => %s) - now()) "
+                 "AS s FROM users WHERE id = %s", OFFER_HOURS, user["id"])
+    return max(0, int(row["s"]))
 
 
 async def new_job(request):
-    if int(request.headers.get("content-length") or 0) > (MAX_MB + 1) * 1024 * 1024:
-        return problem(f"This is too big. The limit is {MAX_MB} MB.", 413)
     user = await run_in_threadpool(who, request)
     if not user:
         return problem("Please log in first.", 401)
+    pro = user["plan"] == "pro"
+    max_mb = MAX_MB_PRO if pro else MAX_MB_FREE              # free 30 MB, premium 100 MB
+    too_big = (f"This file is too big. The biggest file you can send is {max_mb} MB."
+               + ("" if pro else f" Go Premium to send files up to {MAX_MB_PRO} MB."))
+    if int(request.headers.get("content-length") or 0) > (max_mb + 1) * 1024 * 1024:
+        return JSONResponse({"error": too_big, "too_big": True}, 413)
     inputs, files = {}, []
     async with request.form(max_files=5, max_fields=20, max_part_size=400_000) as form:
         action = str(form.get("action", ""))
@@ -159,6 +202,8 @@ async def new_job(request):
             name, value = field["name"], form.get(field["name"])
             if field["type"] == "file":
                 data = await value.read() if hasattr(value, "read") else b""
+                if len(data) > max_mb * 1024 * 1024:     # check the real size too
+                    return JSONResponse({"error": too_big, "too_big": True}, 413)
                 if data:
                     files.append((name, os.path.basename(value.filename or "file")[-100:], data))
                 elif field.get("must"):
@@ -175,21 +220,33 @@ async def new_job(request):
 
 def save_job(user, action, inputs, files):
     pro = user["plan"] == "pro"
-    limit = PRO if pro else FREE
     with db.pool.connection() as line:
         # lock this member's row: two clicks at the same time cannot cheat the limit
         line.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user["id"],))
-        if used_today(line, user["id"]) >= limit:
-            return problem(f"You used your {limit} jobs for today. Come back tomorrow"
-                           + ("." if pro else ", or go Pro."), 429)
-        if used_today(line) >= EVERYBODY:
-            return problem("The app is very busy today. Please come back tomorrow.", 503)
+        if not pro:                       # premium = unlimited. free = 3 uploads, 5 questions
+            if action == "quiz" and used_today(line, user["id"], "quiz") >= uploads_allowed(
+                    line, user["id"]):
+                return limit_reached("uploads", line)
+            if action == "ask" and used_today(line, user["id"], "ask") >= questions_allowed(
+                    line, user["id"]):
+                return limit_reached("questions", line)
+            if used_today(line) >= EVERYBODY:
+                return problem("The app is very busy today. Please come back tomorrow.", 503)
+        # quick questions to Lumi skip ahead of long quizzes, and premium goes first
+        urgent = pro or action == "ask"
         new = line.execute("INSERT INTO jobs (user_id, action, inputs, urgent) "
                            "VALUES (%s, %s, %s, %s) RETURNING id",
-                           (user["id"], action, Jsonb(inputs), pro)).fetchone()["id"]
+                           (user["id"], action, Jsonb(inputs), urgent)).fetchone()["id"]
         for field, name, data in files:
             line.execute("INSERT INTO files (job_id, side, field, name, data) "
                          "VALUES (%s, 'in', %s, %s, %s)", (new, field, name, data))
+    # Lumi's diary: what they sent, and remember it as their last input
+    if action == "ask":
+        said = inputs.get("question") or next(iter(inputs.values()), "")
+        track.note(user["id"], user["email"], "question", said, last_input=said)
+    else:
+        said = ", ".join(name for _, name, _ in files) or next(iter(inputs.values()), "")
+        track.note(user["id"], user["email"], "upload", said, last_input=said)
     return answer({"id": new})
 
 
@@ -233,12 +290,29 @@ def go_pay(request):
         return problem("Please log in first.", 401)
     if not pay.READY:
         return problem("Payments are not switched on yet.")
-    return answer({"url": pay.manage_page(user) if user["plan"] == "pro" else pay.pay_page(user)})
+    if user["plan"] == "pro":
+        return answer({"url": pay.manage_page(user)})
+    # in the first hours after sign up, Stripe gets the welcome discount
+    track.note(user["id"], user["email"], "pay")
+    return answer({"url": pay.pay_page(user, intro=offer_left(user) > 0)})
+
+
+def check_paid(request):
+    """Back from Stripe: ask Stripe right now (no need to wait for the webhook)."""
+    user = who(request)
+    if not user:
+        return problem("Please log in first.", 401)
+    if pay.READY and user["stripe_customer"]:
+        pay.refresh_plan(user["stripe_customer"])
+    plan = db.one("SELECT plan FROM users WHERE id = %s", user["id"])["plan"]
+    if plan == "pro" and user["plan"] != "pro":
+        track.note(user["id"], user["email"], "premium")
+    return answer({"plan": plan})
 
 
 async def stripe_says(request):
     body = await request.body()
-    if not pay.READY or not pay.really_from_stripe(body, request.headers.get(
+    if not pay.READY or not pay.WEBHOOK_SECRET or not pay.really_from_stripe(body, request.headers.get(
             "stripe-signature", "")):
         return problem("Not from Stripe.")
     thing = (await request.json())["data"]["object"]
@@ -251,9 +325,11 @@ def delete_me(request, data):
     user = who(request)
     if not user:
         return problem("Please log in first.", 401)
-    kept = user["password"]
-    if scramble(str(data.get("password", ""))[:200], kept.split(":")[0]) != kept:
-        return problem("Wrong password.", 401)
+    kept, typed = user["password"], str(data.get("password", ""))[:200]
+    right = secrets.compare_digest(scramble(typed, kept.split(":")[0]), kept)
+    if not right and not (user["google"] and typed.strip().lower() == user["email"]):
+        return problem("Wrong password." + (" Google members: write your email."
+                                            if user["google"] else ""), 401)
     pay.stop_paying(user)                                  # first stop the payments
     db.do("DELETE FROM users WHERE id = %s", user["id"])   # jobs and files go too
     return answer({"ok": True})
@@ -262,7 +338,7 @@ def delete_me(request, data):
 # ---------- pages ----------
 
 def home(request):
-    return FileResponse(HERE / "page.html")
+    return FileResponse(HERE / "page.html", headers={"Cache-Control": "no-cache"})
 
 
 def legal(request):
@@ -282,15 +358,16 @@ async def crashed(request, error):
 routes = [
     Route("/", home), Route("/legal", legal), Route("/health", health),
     Route("/api/me", me), Route("/api/jobs", my_jobs),
-    Route("/api/signup", takes_json(signup), methods=["POST"]),
-    Route("/api/login", takes_json(login), methods=["POST"]),
     Route("/api/logout", logout, methods=["POST"]),
     Route("/api/jobs", new_job, methods=["POST"]),
     Route("/api/jobs/{id:int}", see_job), Route("/api/files/{id:int}", download),
     Route("/api/pay", go_pay, methods=["POST"]),
+    Route("/api/check-paid", check_paid, methods=["POST"]),
     Route("/api/stripe", stripe_says, methods=["POST"]),
     Route("/api/delete-me", takes_json(delete_me), methods=["POST"]),
 ]
+routes += auth.make_routes(scramble, let_in, too_often, takes_json, answer, problem)
+routes += track.make_routes(who, takes_json, answer, problem)
 try:
     from extra import make_routes                          # some projects add more pages
     routes += make_routes(who, takes_json, answer, problem)
@@ -298,4 +375,6 @@ except ImportError:
     pass
 
 db.setup()
+auth.setup()
+track.setup()
 app = Starlette(routes=routes, exception_handlers={Exception: crashed})

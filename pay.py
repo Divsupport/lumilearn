@@ -13,7 +13,9 @@ PRICE = os.getenv("STRIPE_PRICE") or ""
 WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET") or ""
 STRIPE = os.getenv("STRIPE_ADDRESS") or "https://api.stripe.com"
 SITE = os.getenv("SITE_URL") or "http://localhost:8000"
-READY = bool(KEY and PRICE and WEBHOOK_SECRET)
+READY = bool(KEY and PRICE)        # the webhook secret is for the live server (Step 53)
+INTRO_CENTS = int(os.getenv("INTRO_PRICE_CENTS") or 499)   # welcome gift: 4.99 € first month
+INTRO_READY = READY and INTRO_CENTS > 0
 
 
 def stripe(method, path, **data):
@@ -37,12 +39,27 @@ def customer_of(user):
                   user["id"])["stripe_customer"]
 
 
-def pay_page(user):
-    """The page where a member types their bank card. It is Stripe's page, not ours."""
+def welcome_coupon():
+    """A Stripe coupon: the first month costs INTRO_CENTS (4.99 €) instead of the full price.
+    We make it at Stripe the first time we need it."""
+    price = stripe("GET", "prices/" + PRICE)
+    off = price["unit_amount"] - INTRO_CENTS
+    name = f"lumi-welcome-{off}-{price['currency']}"
+    try:
+        return stripe("GET", "coupons/" + name)["id"]
+    except RuntimeError:                                  # not there yet: make it
+        return stripe("POST", "coupons", id=name, amount_off=off, currency=price["currency"],
+                      duration="once", name="Welcome gift: first month")["id"]
+
+
+def pay_page(user, intro=False):
+    """The page where a member types their bank card. It is Stripe's page, not ours.
+    intro=True: new members in their first hours get the welcome gift."""
+    extra = {"discounts[0][coupon]": welcome_coupon()} if intro and INTRO_READY else {}
     return stripe("POST", "checkout/sessions", mode="subscription",
                   customer=customer_of(user), success_url=SITE + "/?paid=yes",
                   cancel_url=SITE + "/",
-                  **{"line_items[0][price]": PRICE, "line_items[0][quantity]": 1})["url"]
+                  **{"line_items[0][price]": PRICE, "line_items[0][quantity]": 1}, **extra)["url"]
 
 
 def manage_page(user):

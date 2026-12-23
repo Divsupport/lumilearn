@@ -73,7 +73,7 @@ def work():
             if row:
                 do_job(row)
             else:
-                stop.wait(1)                      # nothing to do: rest one second
+                stop.wait(0.5)                    # nothing to do: rest half a second
         except Exception as error:                # the database is asleep? wait for it
             print("WAITING", repr(error), flush=True)
             stop.wait(5)
@@ -101,6 +101,8 @@ if __name__ == "__main__":
     db.setup()
     team = [threading.Thread(target=work) for _ in range(AT_ONCE)]
     threading.Thread(target=clean, daemon=True).start()
+    if hasattr(job, "warm_up") and not PRETEND:            # get the slow parts ready now
+        threading.Thread(target=job.warm_up, daemon=True).start()
     print(f"{job.NAME} worker is ready. {AT_ONCE} jobs at once.", flush=True)
     for cook in team:
         cook.start()

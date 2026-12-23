@@ -43,7 +43,8 @@ Question: {q.question}
 {options}""", Pick, model)
     if pick.option != q.right_option:
         return None
-    return {**q.model_dump(), "page": piece["page"]}
+    return {**q.model_dump(), "page": piece["page"],
+            "where": piece.get("where") or f'page {piece["page"]}'}
 
 
 def make_quiz(pieces, how_many=5):
@@ -56,7 +57,7 @@ def make_quiz(pieces, how_many=5):
         q = make_question(piece)
         if q and q["question"] not in [x["question"] for x in questions]:
             questions.append(q)
-            print("made question", len(questions), "from page", q["page"])
+            print("made question", len(questions), "from", q["where"])
     return questions
 
 

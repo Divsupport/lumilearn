@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pricing · LumiLearn</title>
+<meta name="description" content="LumiLearn pricing: start free, or go Premium for unlimited quizzes and questions.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<header id="top"></header>
+<main>
+  <section class="sky">
+    <div class="hero small">
+      <div>
+        <span class="kicker">Pricing</span>
+        <h1>Simple prices. <span class="glow">No surprises.</span></h1>
+        <p class="lead">Start for free. Go Premium when you want to learn without limits.
+          Cancel any time, in one click.</p>
+      </div>
+      <span class="mascot" data-lumi></span>
+    </div>
+  </section>
+
+  <div class="wrap lift">
+    <div id="gift"></div>
+    <div class="prices">
+      <div class="price">
+        <h3>Free</h3>
+        <div class="big">0 € <small>forever</small></div>
+        <p class="small"><span data-free>3</span> uploads and <span data-free-questions>5</span>
+          questions a day. Perfect to try Lumi.</p>
+        <ul>
+          <li><span data-free>3</span> course uploads a day</li>
+          <li><span data-free-questions>5</span> questions to Lumi a day</li>
+          <li>Files up to <span data-max-mb-free>30</span> MB</li>
+          <li>Practice cards that remember your mistakes</li>
+          <li>Your score after every quiz</li>
+        </ul>
+        <a class="btn ghost wide" href="/#join">Start for free</a>
+      </div>
+      <div class="price best">
+        <span class="ribbon">Most popular</span>
+        <h3>Premium ⭐</h3>
+        <div class="big"><span data-price>9.99 €</span> <small data-per>per month</small></div>
+        <p style="opacity:.85">Unlimited uploads and questions. For serious learners.</p>
+        <ul>
+          <li>Unlimited uploads and questions</li>
+          <li>Files up to <span data-max-mb>100</span> MB</li>
+          <li>Your jobs go first in the line</li>
+          <li>Up to 15 questions in every quiz</li>
+          <li>Cancel any time, no questions asked</li>
+        </ul>
+        <a class="btn gold wide" id="buy" href="/#join">Go Premium</a>
+        <div id="buy-note"></div>
+        <p class="small" style="color:#e4e0ff;margin:12px 0 0">🎁 New members: only <span data-intro>4.99 €</span>
+          for the first month if you buy in the first <span data-offer-hours>2</span> hours.</p>
+      </div>
+    </div>
+
+    <div class="section-title">
+      <h2>Compare the plans</h2>
+      <p>Everything you need to learn faster. Prices include tax (VAT).</p>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th>What you get</th><th>Free</th><th>Premium</th></tr>
+        <tr><td>Course uploads a day (quizzes)</td><td><span data-free>3</span></td><td class="yes">Unlimited</td></tr>
+        <tr><td>Questions to Lumi a day</td><td><span data-free-questions>5</span></td><td class="yes">Unlimited</td></tr>
+        <tr><td>Biggest file</td><td><span data-max-mb-free>30</span> MB</td><td><span data-max-mb>100</span> MB</td></tr>
+        <tr><td>Read PDF, Word, PowerPoint, Excel, text</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>Ask Lumi, with the page it found</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>Smart practice cards</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>Your quiz scores and progress</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>Priority in the line</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>Price</td><td>0 €</td><td><b><span data-price>9.99 €</span></b> <span data-per class="small">per month</span></td></tr>
+      </table>
+    </div>
+
+    <div class="section-title">
+      <h2>Questions about money</h2>
+      <p>Still not sure? <a href="/contact">Write to us</a>, a real person answers.</p>
+    </div>
+    <div class="grid even">
+      <div>
+        <details open><summary>How do I pay?</summary>
+          <p>By card, on a safe page from Stripe. We never see or keep your card number.</p></details>
+        <details><summary>Can I cancel?</summary>
+          <p>Yes, any time, in "Your plan". You keep Premium until the end of the month you paid.</p></details>
+        <details><summary>Do you have a refund?</summary>
+          <p>In the EU you have 14 days to change your mind. Write to us from the contact page.</p></details>
+      </div>
+      <div>
+        <details><summary>What counts as an upload?</summary>
+          <p>Each course you send to make a quiz. Files Lumi cannot read do not count.</p></details>
+        <details><summary>When do my free uploads come back?</summary>
+          <p>Every day at midnight (server time). You get a fresh <span data-free>3</span> uploads and
+            <span data-free-questions>5</span> questions.</p></details>
+        <details><summary>Is there a welcome gift?</summary>
+          <p>Yes! 🎁 In the first <span data-offer-hours>2</span> hours after you make your account, Premium
+            costs only <span data-intro>4.99 €</span> for the first month. Then the normal price.
+            A timer in the app shows how long the gift lasts.</p></details>
+        <details><summary>Is tax included?</summary>
+          <p>Yes. The price you see is the price you pay.</p></details>
+      </div>
+    </div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<script src="/site.js"></script>
+<script>
+// logged in? Show the welcome gift, and the button goes straight to the Stripe payment page
+Site.me.then(({ app, user }) => {
+  if (!user) return;
+  const gift = Site.offerBanner(app, user);
+  if (gift) document.getElementById("gift").append(gift);
+  const buy = document.getElementById("buy");
+  if (user.plan === "pro") { buy.textContent = "You are Premium ⭐ · Manage"; }
+  buy.onclick = e => { e.preventDefault(); Site.goPremium(app, buy, document.getElementById("buy-note")); };
+});
+</script>
+</body>
+</html>

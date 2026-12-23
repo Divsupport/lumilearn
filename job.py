@@ -1,20 +1,23 @@
 """job.py - what THIS app does. The front desk and the kitchen both read this file."""
-import io
+import threading
 
-NAME, EMOJI, COLOR = "LumiLearn", "✨", "#3a4a9a"
-TAGLINE = "Turn your course into a quiz that remembers your mistakes."
+from read_doc import ACCEPT
+
+NAME, EMOJI, COLOR = "LumiLearn", "✨", "#5b4bd6"
+TAGLINE = "Turn any course into a quiz that remembers your mistakes."
 WARNING = "AI can be wrong. Check the page it shows you."
-PRICE = "9 € per month"
+PRICE = "9.99 € per month"
+INTRO_PRICE = "4.99 €"   # the welcome gift text. The real number is INTRO_PRICE_CENTS
 CARDS = True          # show the "Practice today" box
 
 ACTIONS = {
     "quiz": {"title": "Make a quiz from your course", "button": "Make my quiz", "fields": [
-        {"name": "pdf", "label": "Your course (PDF)", "type": "file", "accept": ".pdf",
-         "must": True},
+        {"name": "doc", "label": "Your course (PDF, Word, PowerPoint, Excel, text...)",
+         "type": "file", "accept": ACCEPT, "must": True},
         {"name": "how_many", "label": "How many questions? (1 to 15)", "type": "number",
          "start": "5", "must": True}]},
-    "ask": {"title": "Ask the tutor", "button": "Ask", "fields": [
-        {"name": "question", "label": "Your question about your last course", "type": "text",
+    "ask": {"title": "Ask Lumi", "button": "Ask", "fields": [
+        {"name": "question", "label": "Ask anything about your course", "type": "text",
          "must": True, "max": 500}]},
 }
 
@@ -23,17 +26,45 @@ class UserMistake(Exception):
     """Something the member can fix, like a wrong file."""
 
 
+# ---------- speed: keep the search ready ----------
+_finders, _lock = {}, threading.Lock()
+
+
+def warm_up():
+    """Load the meaning model when the worker starts, not when the first student asks."""
+    from search import Search
+    Search(["warm up", "the model is ready"]).find("ready", 1)
+    print("Lumi's search is warm.", flush=True)
+
+
+def finder_for(user_id, pieces):
+    """Building a search is slow. Build it once per course and keep it."""
+    from search import Search
+    key = (user_id, len(pieces), pieces[0]["text"][:60], pieces[-1]["text"][:60])
+    with _lock:
+        if key not in _finders:
+            if len(_finders) > 50:          # do not keep too many in memory
+                _finders.clear()
+            _finders[key] = Search([p["text"] for p in pieces])
+        return _finders[key]
+
+
 def run(action, inputs, files, user_id):
     from psycopg.types.json import Jsonb
 
     import db
     if action == "quiz":
         from quiz import make_quiz
-        from read_pdf import read_pdf
+        from read_doc import UnknownKind, read_doc
+        name, data = files["doc"]
         try:
-            pieces = read_pdf(io.BytesIO(files["pdf"][1]))
+            pieces = read_doc(name, data)
+        except UnknownKind as error:
+            raise UserMistake(f"{error} Please send a PDF, Word, PowerPoint, Excel "
+                              "or text file.") from error
         except Exception as error:
-            raise UserMistake("I cannot read this PDF. Is it a scan, or locked?") from error
+            raise UserMistake("I cannot read this file. Is it a scan (only pictures), "
+                              "or locked with a password?") from error
         if len(pieces) > 600:
             raise UserMistake("This course is very long. Please send at most 200 pages.")
         db.do("INSERT INTO courses VALUES (%s, %s) ON CONFLICT (user_id) "
@@ -41,18 +72,20 @@ def run(action, inputs, files, user_id):
         number = inputs["how_many"]
         how_many = min(15, max(1, int(number) if number.isdigit() else 5))
         questions = make_quiz(pieces, how_many)
+        ids = []                             # the card numbers of THIS quiz, for the score
         for q in questions:
-            db.do("INSERT INTO cards (user_id, topic, question, data) VALUES (%s, %s, %s, %s) "
-                  "ON CONFLICT DO NOTHING", user_id, q["topic"].lower().strip(), q["question"],
-                  Jsonb(q))
+            row = db.one("INSERT INTO cards (user_id, topic, question, data) "
+                         "VALUES (%s, %s, %s, %s) ON CONFLICT (user_id, question) "
+                         "DO UPDATE SET due = current_date RETURNING id",
+                         user_id, q["topic"].lower().strip(), q["question"], Jsonb(q))
+            ids.append(row["id"])
+        finder_for(user_id, pieces)          # get the tutor ready for this course
         return {"blocks": [{"type": "text", "look": "good",
-                            "text": f"I made {len(questions)} questions. Go to Practice today!"}]}
+                            "text": f"I made {len(questions)} questions. Let's play!"},
+                           {"type": "round", "ids": ids}]}
 
-    course = db.one("SELECT pieces FROM courses WHERE user_id = %s", user_id)
-    if not course:
-        raise UserMistake("Please make a quiz from a course first.")
-    from search import Search
     from tutor import ask_tutor
-    pieces = course["pieces"]
-    text = ask_tutor(inputs["question"], pieces, Search([p["text"] for p in pieces]))
-    return {"blocks": [{"type": "text", "text": text}]}
+    course = db.one("SELECT pieces FROM courses WHERE user_id = %s", user_id)
+    pieces = course["pieces"] if course else []
+    reply = ask_tutor(inputs["question"], pieces, finder_for(user_id, pieces) if pieces else None)
+    return {"blocks": [{"type": "tutor", "text": reply["text"], "where": reply["where"]}]}
