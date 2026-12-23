@@ -1,0 +1,47 @@
+# three helpers that live together: the memory, the front desk and the kitchen
+services:
+  db:                                  # the memory
+    image: postgres:17-alpine
+    command: postgres -c max_connections=300
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Write DB_PASSWORD in the .env file}
+      POSTGRES_DB: app
+    volumes:
+      - memory:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped            # wake up again after a crash or a restart
+
+  web:                                 # the front desk
+    build: .
+    env_file: .env
+    environment: &settings
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD}@db:5432/app
+      AI_ADDRESS: ${AI_ADDRESS:-http://host.docker.internal:11434/v1}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"  # only this computer can knock on this door
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+
+  worker:                              # the kitchen
+    build: .
+    command: uv run --no-sync python worker.py
+    env_file: .env
+    environment: *settings
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - models:/models                 # keep the downloaded AI models
+    depends_on:
+      db: {condition: service_healthy}
+    deploy:
+      replicas: ${WORKERS:-1}          # more members? more cooks!
+    stop_grace_period: 2m              # let a cook finish the plate
+    restart: unless-stopped
+
+volumes:
+  memory:
+  models:

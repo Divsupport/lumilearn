@@ -1,0 +1,10 @@
+.env
+.git
+.venv
+__pycache__
+backups
+work
+data
+adapters
+*.gz
+ai_log.csv
