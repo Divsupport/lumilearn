@@ -39,6 +39,21 @@
   .source { display: inline-block; margin-top: 8px; padding: 4px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; }
   .source.book { background: #fff4cf; color: #6f4a00; }
   .source.mind { background: #e6f0ff; color: #1d4f9c; }
+  .cites { display: grid; gap: 8px; margin-top: 10px; }
+  .cite { border: 1px solid #eadfff; background: #fff; border-radius: 12px; padding: 8px 11px; font-size: 14px; }
+  .cite summary { cursor: pointer; font-weight: 700; color: #3b2a8c; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .cite summary:focus-visible { outline: 2px solid #5b4bd6; outline-offset: 2px; border-radius: 6px; }
+  .cite .quote { margin: 6px 0 0; font-style: italic; color: #3d3557; }
+  .cite .passage { margin: 6px 0 0; color: #5c5670; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+  .cite mark { background: #fff1b8; color: inherit; padding: 0 2px; border-radius: 3px; }
+  .cite a.open { display: inline-block; margin-top: 6px; font-weight: 700; }
+  .shelf { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; font-size: 13px; }
+  .shelf .doc { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 99px;
+    background: #f4f1ff; color: #3b2a8c; font-weight: 600; max-width: 100%; }
+  .shelf .doc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+  .shelf .doc button { border: 0; background: transparent; cursor: pointer; width: 24px; height: 24px; border-radius: 50%;
+    color: #6b5fb0; font-size: 15px; line-height: 1; }
+  .shelf .doc button:hover, .shelf .doc button:focus-visible { background: #e4dcff; }
   .ask { display: flex; gap: 10px; margin-top: 12px; }
   .ask input { flex: 1; }
   .ideas { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
@@ -541,7 +556,7 @@ function uploadCard() {
       refreshMe();                                  // counts and clock change right away
       const j = await watch(id, j => out.replaceChildren(busy(j.status === "waiting"
         ? `In line: ${j.before} before you` : "Lumi is writing your questions")));
-      showResult(j, out, true); refreshMe();
+      showResult(j, out, true); refreshMe(); refreshShelf();
     });
   };
   fillUploadsChips();
@@ -776,7 +791,8 @@ function bubble(chat, who, text, source) {
   const m = make("div", null, { className: "msg " + who });
   if (who === "lumi") m.append(art(LUMI, "avatar"));
   const b = make("div", text, { className: "bubble" });
-  if (source !== undefined) b.append(make("br"), source
+  if (source && typeof source === "object") b.append(citeList(source));   // new answers
+  else if (source !== undefined) b.append(make("br"), source                // older answers
     ? iconed("span", "book-2", "From your course · " + source, { className: "source book" })
     : iconed("span", "lamp-2", "Not in your course. Lumi explained it from what it knows.",
       { className: "source mind" }));
@@ -784,10 +800,70 @@ function bubble(chat, who, text, source) {
   return m;
 }
 
+// Lumi's sources: the document, the page, the exact words, and "Open page".
+// Every citation was checked by the server: it really comes from the pieces Lumi read.
+function citeList(r) {
+  const box = make("div");
+  if (!r.grounded) {
+    box.append(make("br"), iconed("span", "lamp-2", r.has_documents === false
+      ? "No document uploaded yet. Lumi answered from what it knows."
+      : "Not found in your documents. Any explanation is Lumi's general knowledge.",
+      { className: "source mind" }));
+    return box;
+  }
+  const list = make("div", null, { className: "cites" });
+  r.citations.forEach((c, n) => {
+    const d = make("details", null, { className: "cite" });
+    const s = make("summary");
+    s.append(ic("book-2"), make("span", `${n + 1}. ${c.doc} · ${c.where}`));
+    d.append(s);
+    if (c.quote) d.append(make("p", `“${c.quote}”`, { className: "quote" }));
+    const passage = make("p", null, { className: "passage" });
+    const at = c.quote ? c.passage.toLowerCase().indexOf(c.quote.toLowerCase()) : -1;
+    if (at >= 0) passage.append(c.passage.slice(0, at), make("mark", c.passage.slice(at, at + c.quote.length)),
+      c.passage.slice(at + c.quote.length));
+    else passage.append(c.passage);
+    d.append(passage);
+    if (c.can_open && c.doc_id && c.page) d.append(iconed("a", "book-2", `Open ${c.doc} at page ${c.page}`, {
+      href: `/api/documents/${c.doc_id}/file#page=${c.page}`, target: "_blank", rel: "noopener",
+      className: "open" }));
+    list.append(d);
+  });
+  box.append(make("br"), iconed("span", "book-2", r.citations.length === 1 ? "From your documents · 1 source"
+    : `From your documents · ${r.citations.length} sources`, { className: "source book" }), list);
+  return box;
+}
+
+// the documents Lumi reads (newest first), with a small × to remove one
+let shelfPlace = null;
+async function refreshShelf() {
+  if (!shelfPlace) return;
+  let docs = [];
+  try { ({ documents: docs } = await call("/api/documents")); } catch { return; }
+  shelfPlace.replaceChildren();
+  if (!docs.length) return shelfPlace.append(make("span", "No documents yet. Upload a course and Lumi reads it.",
+    { className: "small" }));
+  shelfPlace.append(make("span", "Lumi reads:", { className: "small" }));
+  for (const d of docs) {
+    const chip = make("span", null, { className: "doc", title: d.name });
+    const x = make("button", "×", { type: "button", ariaLabel: `Remove ${d.name}` });
+    x.onclick = async () => {
+      if (!confirm(`Remove "${d.name}"? Lumi will stop reading it. Your quiz cards stay.`)) return;
+      x.disabled = true;
+      try { await send(`/api/documents/${d.id}/delete`, {}); } catch (error) { x.disabled = false; return alert(error.message); }
+      refreshShelf();
+    };
+    chip.append(make("span", d.name), x);
+    shelfPlace.append(chip);
+  }
+}
+
 function tutorCard() {
   const info = app.actions.ask;
-  const c = card("messages", info.title, "Ask anything. Lumi answers in easy words and shows the page.");
+  const c = card("messages", info.title, "Ask anything. Lumi answers in easy words and shows the document, page and words it used.");
   const chat = make("div", null, { className: "chat" }), errors = make("div");
+  shelfPlace = make("div", null, { className: "shelf", ariaLive: "polite" });
+  c.append(shelfPlace); refreshShelf();
   bubble(chat, "lumi", `Hi${user.name ? " " + user.name.split(" ")[0] : ""}! I'm Lumi. I remember your quizzes, `
     + "scores and mistakes. Ask me about your course, or about how you're doing.");
   const form = make("form", null, { className: "ask" });
@@ -825,7 +901,7 @@ function tutorCard() {
         thinking.remove();
         if (j.status === "failed") throw new Error(j.error);
         for (const b of j.result.blocks) {
-          if (b.type === "tutor") bubble(chat, "lumi", b.text, b.where || null);
+          if (b.type === "tutor") bubble(chat, "lumi", b.text, b.citations ? b : (b.where || null));
           else if (b.text) bubble(chat, "lumi", b.text);
         }
         refreshMe();
@@ -849,7 +925,7 @@ function showResult(j, place, fresh = false) {
       place.append(t);
     } else if (b.type === "tutor") {
       const chat = make("div", null, { className: "chat" });
-      bubble(chat, "lumi", b.text, b.where || null); place.append(chat);
+      bubble(chat, "lumi", b.text, b.citations ? b : (b.where || null)); place.append(chat);
     } else if (b.type === "round") {
       if (fresh && b.ids.length) {                 // a brand new quiz: play it now
         startRound(b.ids, j.id);                 // j.id = this quiz's number, for the server

@@ -37,10 +37,10 @@ def warm_up():
     print("Lumi's search is warm.", flush=True)
 
 
-def finder_for(user_id, pieces):
-    """Building a search is slow. Build it once per course and keep it."""
+def finder_for(user_id, pieces, shelf_key=()):
+    """Building a search is slow. Build it once per shelf of documents and keep it."""
     from search import Search
-    key = (user_id, len(pieces), pieces[0]["text"][:60], pieces[-1]["text"][:60])
+    key = (user_id, shelf_key, len(pieces), pieces[0]["text"][:60], pieces[-1]["text"][:60])
     with _lock:
         if key not in _finders:
             if len(_finders) > 50:          # do not keep too many in memory
@@ -67,8 +67,8 @@ def run(action, inputs, files, user_id):
                               "or locked with a password?") from error
         if len(pieces) > 600:
             raise UserMistake("This course is very long. Please send at most 200 pages.")
-        db.do("INSERT INTO courses VALUES (%s, %s) ON CONFLICT (user_id) "
-              "DO UPDATE SET pieces = EXCLUDED.pieces", user_id, Jsonb(pieces))
+        import library
+        library.save(user_id, name, data, pieces)   # on the shelf: Lumi reads all your documents
         number = inputs["how_many"]
         most = int(inputs.get("max_questions") or 15)       # web.py set it: 15 free, more Premium
         how_many = min(most, max(1, int(number) if number.isdigit() else 5))
@@ -80,20 +80,22 @@ def run(action, inputs, files, user_id):
                          "DO UPDATE SET due = current_date RETURNING id",
                          user_id, q["topic"].lower().strip(), q["question"], Jsonb(q))
             ids.append(row["id"])
-        finder_for(user_id, pieces)          # get the tutor ready for this course
+        shelf, shelf_key = library.pieces_for(user_id)
+        finder_for(user_id, shelf, shelf_key)  # get the tutor ready for all your documents
         return {"blocks": [{"type": "text", "look": "good",
                             "text": f"I made {len(questions)} questions. Let's play!"},
                            {"type": "round", "ids": ids}]}
 
-    from tutor import ask_tutor
-    course = db.one("SELECT pieces FROM courses WHERE user_id = %s", user_id)
-    pieces = course["pieces"] if course else []
-    from tutor import memory_for
+    import library
+    from tutor import ask_tutor, memory_for
+    pieces, shelf_key = library.pieces_for(user_id)
     try:
         memory = memory_for(user_id)           # what Lumi remembers about you
     except Exception as error:                 # never let memory stop an answer
         print(f"Lumi's memory failed: {type(error).__name__}", flush=True)
         memory = ""
-    reply = ask_tutor(inputs["question"], pieces, finder_for(user_id, pieces) if pieces else None,
-                      memory)
-    return {"blocks": [{"type": "tutor", "text": reply["text"], "where": reply["where"]}]}
+    reply = ask_tutor(inputs["question"], pieces,
+                      finder_for(user_id, pieces, shelf_key) if pieces else None, memory)
+    return {"blocks": [{"type": "tutor", "text": reply["text"], "where": reply["where"],
+                        "grounded": reply["grounded"], "citations": reply["citations"],
+                        "has_documents": bool(pieces)}]}

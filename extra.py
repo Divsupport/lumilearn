@@ -5,9 +5,10 @@ import re
 from datetime import date
 from pathlib import Path
 
-from starlette.responses import FileResponse
+from starlette.responses import FileResponse, Response
 from starlette.routing import Route
 
+import library
 from boxes import next_box, next_day
 
 HERE = Path(__file__).parent
@@ -60,6 +61,7 @@ CREATE TABLE IF NOT EXISTS messages (
     text text NOT NULL,
     created timestamptz NOT NULL DEFAULT now());
 """
+TABLES += ";\n" + library.TABLES        # the documents shelf (after courses: it moves old courses in)
 
 
 def make_routes(who, takes_json, answer, problem):
@@ -239,6 +241,37 @@ def make_routes(who, takes_json, answer, problem):
             track.note(user["id"], user["email"], "contact", topic)
         return answer({"ok": True})
 
+    # ---------- the documents shelf (library.py) ----------
+    def documents(request):
+        user = who(request)
+        if not user:
+            return problem("Please log in first.", 401)
+        return answer({"documents": [{"id": d["id"], "name": d["name"], "kind": d["kind"],
+                                      "pieces": d["pieces"], "can_open": d["can_open"],
+                                      "added": d["created"].isoformat()}
+                                     for d in library.shelf(user["id"])],
+                       "max": library.MAX_DOCS})
+
+    def delete_document(request, data):
+        user = who(request)
+        if not user:
+            return problem("Please log in first.", 401)
+        if not library.remove(user["id"], request.path_params["id"]):
+            return problem("Not found.", 404)
+        return answer({"ok": True})
+
+    def document_file(request):
+        """Open the cited PDF in the browser. Only the owner, only while we keep it."""
+        from urllib.parse import quote
+        user = who(request)
+        row = user and library.original(user["id"], request.path_params["id"])
+        if not row:
+            return problem("This file is not kept any more (we keep uploads 7 days). "
+                           "The passage is still shown in Lumi's answer.", 404)
+        return Response(bytes(row["data"]), media_type="application/pdf", headers={
+            "Content-Disposition": "inline; filename*=UTF-8''" + quote(row["name"]),
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
     # ---------- the other pages of the site ----------
     FRESH = {"Cache-Control": "no-cache"}         # "browser: always check for a newer version first"
 
@@ -278,6 +311,9 @@ def make_routes(who, takes_json, answer, problem):
             Route("/api/stats", stats),
             Route("/api/quizzes/{id:int}", quiz_answers),
             Route("/api/contact", takes_json(contact), methods=["POST"]),
+            Route("/api/documents", documents),
+            Route("/api/documents/{id:int}/delete", takes_json(delete_document), methods=["POST"]),
+            Route("/api/documents/{id:int}/file", document_file),
             Route("/site.css", css), Route("/site.js", js), Route("/lang.js", lang_js),
             *[Route(f"/{folder}/{{name:str}}", asset) for folder in ("images", "icons", "vendor")],
             Route("/{name:str}", page)]            # last: any other page, or "not found"

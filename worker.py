@@ -100,6 +100,8 @@ def clean():
                              KEEP_DAYS)
             old_answers = db.do("DELETE FROM answers WHERE at < now() - make_interval(days => %s)",
                                 KEEP_DAYS)
+            import library
+            library.forget_old_files(KEEP_DAYS)         # old PDFs go, their text stays
             if old_jobs or old_answers:                 # write it in the diary: we can track it
                 track.note(None, "system", "cleanup",
                            f"{old_jobs} old uploads/questions and {old_answers} old quiz answers "

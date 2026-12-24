@@ -8,10 +8,46 @@ from pydantic import BaseModel
 from ai import ask_form
 
 
+class Cite(BaseModel):
+    source: int        # the [S1], [S2]... number of a source you used
+    quote: str         # a few words copied EXACTLY from that source
+
+
 class Answer(BaseModel):
-    found_in_course: bool
-    page: int          # the [page N] number we used, or 0 when not in the course
+    found_in_course: bool   # true only if the sources really answer the question
+    cites: list[Cite]       # empty when found_in_course is false
     text: str
+
+
+TOP_K = 4              # how many pieces of the documents Lumi reads for one question
+
+
+def _plain(text):
+    """Lower case, one space, simple quotes: so 'the same words' are found again."""
+    text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+    return " ".join(text.lower().split())
+
+
+def check_cites(cites, found):
+    """The code checks every citation (no AI involved):
+    * the source number must be one of the pieces the search REALLY gave Lumi,
+    * the quote must appear word for word in that piece, else we show the piece start instead.
+    Same source twice = shown once. Gives the list the page shows."""
+    out, seen = [], set()
+    for c in cites:
+        if not 1 <= c.source <= len(found) or c.source in seen:
+            continue                                   # made-up source number: thrown away
+        seen.add(c.source)
+        p = found[c.source - 1]
+        quote = " ".join(c.quote.split())
+        verified = len(quote) >= 12 and _plain(quote) in _plain(p["text"])
+        from library import pdf_page
+        out.append({"doc_id": p.get("doc_id"), "doc": p.get("doc") or "your course",
+                    "where": p.get("where") or f'page {p.get("page")}',
+                    "page": pdf_page(p.get("where")), "can_open": bool(p.get("can_open")),
+                    "quote": quote if verified else "", "verified": verified,
+                    "passage": p["text"][:1200]})
+    return out
 
 
 def _ago(when, now):
@@ -101,10 +137,13 @@ def memory_for(user_id):
     return "\n".join("- " + n for n in notes)
 
 
-def ask_tutor(question, pieces=None, finder=None, memory=""):
-    """Returns {"text": ..., "where": "page 3" or None}."""
-    found = [pieces[i] for i, _ in finder.find(question, 3)] if pieces and finder else []
-    course = "\n\n".join(f'[page {p["page"]}] {p["text"]}' for p in found) or "(no course)"
+def ask_tutor(question, pieces=None, finder=None, memory="", top_k=TOP_K):
+    """Returns {"text", "grounded", "citations", "where"}.
+    grounded = true only when at least one citation passed the code checks."""
+    found = [pieces[i] for i, _ in finder.find(question, top_k)] if pieces and finder else []
+    sources = "\n\n".join(f'[S{n}] (document "{p.get("doc") or "course"}", '
+                           f'{p.get("where") or "page " + str(p["page"])})\n{p["text"]}'
+                           for n, p in enumerate(found, 1)) or "(no documents uploaded)"
     a = ask_form(f"""You are Lumi, a kind, warm firefly who teaches and who KNOWS this student.
 You talk like a friendly study buddy: easy words, short sentences, a little cheerful, never
 robotic. Use their first name sometimes. At most 6 sentences. No lists, no markdown.
@@ -115,21 +154,23 @@ What you remember about this student (from the app):
 How to answer:
 - If they ask about themselves (their scores, quizzes, progress, mistakes, what to study,
   how they are doing), answer from your memory with real numbers and real topics. Be honest
-  and kind: praise what went well, name what to work on, and give one small next step
-  (like "practise the cards on X today"). Never invent numbers you do not have.
-- If they ask about the course, first read the course text. If it answers the question,
-  use it: found_in_course = true, and page = the [page N] number you used. Add one small
-  everyday example. If it helps, link it to something they got wrong before.
-- If the course does not answer it, still answer from what you know:
-  found_in_course = false and page = 0.
+  and kind: praise what went well, name what to work on, and give one small next step.
+  Never invent numbers you do not have. found_in_course = false, cites = [].
+- If they ask about the course, read the sources below. If they answer the question,
+  answer ONLY with what they say: found_in_course = true, and for every source you used add
+  a cite with its number and a short quote (5 to 20 words) copied EXACTLY, letter for
+  letter, from that source. Add one small everyday example.
+- If the sources do NOT answer it, say clearly that it is not in their documents.
+  Then you may explain briefly from what you know, and say that this part is general
+  knowledge. found_in_course = false, cites = [].
+- Never cite a source that does not support what you said. Never invent a source number.
 - Remember the last chats, so a follow-up like "and why?" makes sense.
 - Do not start every answer the same way. No "Great question!".
 
-Course text:
-{course}
+Sources from the student's documents:
+{sources}
 
 Question: {question}""", Answer)
-    used = [p for p in found if p["page"] == a.page]
-    if a.found_in_course and used:
-        return {"text": a.text, "where": used[0].get("where") or f"page {a.page}"}
-    return {"text": a.text, "where": None}
+    citations = check_cites(a.cites, found) if a.found_in_course else []
+    return {"text": a.text, "grounded": bool(citations), "citations": citations,
+            "where": citations[0]["where"] if citations else None}

@@ -41,3 +41,31 @@ def test_ollama_sends_tokens_but_no_cost():
         prompt_tokens, completion_tokens = 40, 9
     assert usage_numbers(Usage()) == (40, 9, None)
     assert usage_numbers(None) == (0, 0, None)
+
+
+# ---------- citations (tutor.check_cites, library.pdf_page) ----------
+from library import pdf_page
+from tutor import Cite, check_cites
+
+FOUND = [{"doc_id": 7, "doc": "bio.pdf", "where": "page 3", "page": 3, "can_open": True,
+          "text": "Mitosis is when one cell splits into two identical cells."},
+         {"doc_id": 8, "doc": "notes.docx", "where": "part 2", "page": 2, "can_open": False,
+          "text": "Photosynthesis happens in the chloroplast of plant cells."}]
+
+
+def test_a_real_quote_is_verified_and_points_to_its_document_and_page():
+    c = check_cites([Cite(source=1, quote="one cell splits into two identical")], FOUND)
+    assert c[0]["doc"] == "bio.pdf" and c[0]["page"] == 3 and c[0]["verified"]
+
+
+def test_a_made_up_source_number_is_thrown_away():
+    assert check_cites([Cite(source=5, quote="anything at all here")], FOUND) == []
+
+
+def test_a_quote_that_is_not_in_the_source_is_not_shown():
+    c = check_cites([Cite(source=2, quote="the mitochondria is the powerhouse")], FOUND)
+    assert not c[0]["verified"] and c[0]["quote"] == ""
+
+
+def test_only_real_pdf_pages_can_be_opened():
+    assert pdf_page("page 12") == 12 and pdf_page("slide 2") is None and pdf_page("part 4") is None
