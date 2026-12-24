@@ -54,6 +54,29 @@ CREATE TABLE IF NOT EXISTS files (
     data bytea NOT NULL);
 CREATE INDEX IF NOT EXISTS files_job ON files (job_id);
 
+-- the AI money diary (costs.py): only numbers, never the question or the answer
+CREATE TABLE IF NOT EXISTS ai_usage (
+    id bigserial PRIMARY KEY,
+    at timestamptz NOT NULL DEFAULT now(),
+    feature text NOT NULL,
+    model text NOT NULL,
+    user_id bigint REFERENCES users ON DELETE SET NULL,
+    job_id bigint,
+    tokens_in int NOT NULL DEFAULT 0,
+    tokens_out int NOT NULL DEFAULT 0,
+    cost_reported numeric(14, 8),
+    cost_estimated numeric(14, 8),
+    ms int NOT NULL DEFAULT 0,
+    ok boolean NOT NULL DEFAULT true);
+CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage (at);
+CREATE INDEX IF NOT EXISTS ai_usage_user ON ai_usage (user_id, at);
+CREATE TABLE IF NOT EXISTS ai_prices (
+    model text PRIMARY KEY,
+    usd_in_per_million numeric(12, 6) NOT NULL,
+    usd_out_per_million numeric(12, 6) NOT NULL,
+    source text NOT NULL DEFAULT 'typed by hand',
+    updated timestamptz NOT NULL DEFAULT now());
+
 CREATE TABLE IF NOT EXISTS hits (who text NOT NULL, at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS hits_who ON hits (who, at);
 """

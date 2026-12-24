@@ -7,6 +7,7 @@ import traceback
 
 from psycopg.types.json import Jsonb
 
+import ai
 import db
 import job
 import track
@@ -41,7 +42,9 @@ def do_job(row):
         else:
             files = {f["field"]: (f["name"], bytes(f["data"])) for f in db.many(
                 "SELECT * FROM files WHERE job_id = %s AND side = 'in'", row["id"])}
-            result = job.run(row["action"], row["inputs"], files, row["user_id"])
+            feature = {"ask": "tutor"}.get(row["action"], row["action"])
+            with ai.tagged(feature, row["user_id"], row["id"]):   # for the money diary
+                result = job.run(row["action"], row["inputs"], files, row["user_id"])
         made = result.pop("files", [])
         with db.pool.connection() as line:        # save everything, or nothing
             for name, data in made:
