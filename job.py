@@ -88,5 +88,12 @@ def run(action, inputs, files, user_id):
     from tutor import ask_tutor
     course = db.one("SELECT pieces FROM courses WHERE user_id = %s", user_id)
     pieces = course["pieces"] if course else []
-    reply = ask_tutor(inputs["question"], pieces, finder_for(user_id, pieces) if pieces else None)
+    from tutor import memory_for
+    try:
+        memory = memory_for(user_id)           # what Lumi remembers about you
+    except Exception as error:                 # never let memory stop an answer
+        print(f"Lumi's memory failed: {type(error).__name__}", flush=True)
+        memory = ""
+    reply = ask_tutor(inputs["question"], pieces, finder_for(user_id, pieces) if pieces else None,
+                      memory)
     return {"blocks": [{"type": "tutor", "text": reply["text"], "where": reply["where"]}]}

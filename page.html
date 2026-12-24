@@ -351,10 +351,12 @@ function door(place, screen, info = {}) {
       });
     };
   } else if (screen === "code") {
-    place.append(iconed("h3", "mail", "Check your email", { className: "doorhead" }),
-      make("p", `We sent a 6-number code to ${info.email}. It works for ${info.minutes || 10} minutes.`,
-        { className: "small" }));
-    const code = codeBox(), go = button("Log in");
+    place.append(iconed("h3", "mail", info.confirm ? "Confirm your email" : "Check your email",
+        { className: "doorhead" }),
+      make("p", (info.confirm ? "One last step to make sure this email is really yours. " : "")
+        + `We sent a 6-number code to ${info.email}. It works for ${info.minutes || 10} minutes. `
+        + "Look in spam too.", { className: "small" }));
+    const code = codeBox(), go = button(info.confirm ? "Confirm my email" : "Log in");
     form.append(...field("Your code", code), go, errors);
     form.onsubmit = e => {
       e.preventDefault();
@@ -786,14 +788,16 @@ function tutorCard() {
   const info = app.actions.ask;
   const c = card("messages", info.title, "Ask anything. Lumi answers in easy words and shows the page.");
   const chat = make("div", null, { className: "chat" }), errors = make("div");
-  bubble(chat, "lumi", "Hi! I'm Lumi. Ask me anything about your course, or anything you're curious about.");
+  bubble(chat, "lumi", `Hi${user.name ? " " + user.name.split(" ")[0] : ""}! I'm Lumi. I remember your quizzes, `
+    + "scores and mistakes. Ask me about your course, or about how you're doing.");
   const form = make("form", null, { className: "ask" });
   const box = make("input", null, { type: "text", name: "question", maxLength: 500,
     placeholder: "e.g. What is overfitting?", autocomplete: "off" });
   const button = make("button", "Ask", { className: "btn" });
   form.append(box, button);
   const ideas = make("div", null, { className: "ideas" });
-  ["Explain the main idea", "Give me an example", "What should I study first?"].forEach(t => {
+  ["What do you think of my scores?", "What did I get wrong?", "Explain the main idea",
+   "What should I study first?"].forEach(t => {
     const b = make("button", t, { type: "button" });
     b.onclick = () => { box.value = t; form.requestSubmit(); }; ideas.append(b);
   });

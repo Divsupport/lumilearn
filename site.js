@@ -175,7 +175,7 @@ function showUser(user) {                         // the little name tag on the 
   if (!person) return;
   person.replaceChildren();
   if (user) {
-    const pill = make("a", null, { className: "pill", href: "/", title: user.email });
+    const pill = make("a", null, { className: "pill", href: "/pricing", title: "See the plans" });
     pill.append(make("span", user.name || user.email), make("span", user.plan === "pro" ? "Premium" : "Free",
       { className: "badge" + (user.plan === "pro" ? " pro" : "") }));
     person.append(pill);
@@ -200,7 +200,7 @@ function footer() {
   inside.append(about,
     column("Product", [["/", "Open the app"], ["/pricing", "Pricing"], ["/faq", "FAQ"]]),
     column("Company", [["/about", "About us"], ["/contact", "Contact us"]]),
-    column("Legal", [["/legal#notice", "Legal notice"], ["/legal#privacy", "Privacy"],
+    column("Legal", [["/legal#privacy", "Privacy"],
       ["/legal#cookies", "Cookies"], ["/legal#terms", "Terms of use and sale"]]));
   const end = make("div", null, { className: "end" });
   end.append(make("span", `© ${new Date().getFullYear()} LumiLearn. All rights reserved.`),

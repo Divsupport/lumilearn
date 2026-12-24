@@ -1,5 +1,6 @@
 """extra.py - things only LumiLearn needs: courses, quiz cards, scores, contact messages,
 and the other pages of the site (pricing, FAQ, about, contact)."""
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -223,6 +224,16 @@ def make_routes(who, takes_json, answer, problem):
         user = who(request)
         db.do("INSERT INTO messages (user_id, name, email, topic, text) "
               "VALUES (%s, %s, %s, %s, %s)", user and user["id"], name, email, topic, text)
+        owner = os.getenv("OWNER_EMAIL") or ""         # YOUR inbox: every message comes to you
+        if owner:
+            import threading
+
+            import auth
+            account = f"{user['email']} ({user['plan']})" if user else "not logged in"
+            threading.Thread(target=auth.send_mail, daemon=True, args=(
+                owner, f"LumiLearn message: {topic} from {name}",
+                f"Name: {name}\nEmail: {email}\nAccount: {account}\nTopic: {topic}\n\n{text}\n\n"
+                "Press Reply to answer this person.", email)).start()
         if user:
             import track
             track.note(user["id"], user["email"], "contact", topic)
