@@ -39,6 +39,7 @@
   .source { display: inline-block; margin-top: 8px; padding: 4px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; }
   .source.book { background: #fff4cf; color: #6f4a00; }
   .source.mind { background: #e6f0ff; color: #1d4f9c; }
+  .source.warn { background: #ffe9e0; color: #8a2d0b; }
   .cites { display: grid; gap: 8px; margin-top: 10px; }
   .cite { border: 1px solid #eadfff; background: #fff; border-radius: 12px; padding: 8px 11px; font-size: 14px; }
   .cite summary { cursor: pointer; font-weight: 700; color: #3b2a8c; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -804,12 +805,22 @@ function bubble(chat, who, text, source) {
 // Every citation was checked by the server: it really comes from the pieces Lumi read.
 function citeList(r) {
   const box = make("div");
-  if (!r.grounded) {
-    box.append(make("br"), iconed("span", "lamp-2", r.has_documents === false
-      ? "No document uploaded yet. Lumi answered from what it knows."
-      : "Not found in your documents. Any explanation is Lumi's general knowledge.",
-      { className: "source mind" }));
-    return box;
+  // the label is decided by the server's code (tutor.decide), not by the AI alone
+  const status = r.status || (r.grounded ? "grounded" : (r.has_documents === false ? "no_documents" : "not_in_documents"));
+  if (r.false_premise) box.append(make("br"), iconed("span", "alert",
+    "Careful: your question assumes something your documents don't say: " + r.false_premise,
+    { className: "source warn" }));
+  const LABELS = {
+    not_in_documents: ["lamp-2", "Not in your documents. Anything else Lumi said is general knowledge.", "mind"],
+    no_documents: ["lamp-2", "No document uploaded yet. Lumi answered from what it knows.", "mind"],
+    about_me: ["chart", "From your LumiLearn activity: scores, quizzes and mistakes.", "book"],
+    unchecked: ["alert", "Lumi says this is in your documents, but couldn't match the exact words. Check the passage.", "warn"],
+  };
+  if (status === "chat") return box;
+  if (LABELS[status]) {
+    const [icon, words, look] = LABELS[status];
+    box.append(make("br"), iconed("span", icon, words, { className: "source " + look }));
+    if (status !== "unchecked" || !r.citations?.length) return box;
   }
   const list = make("div", null, { className: "cites" });
   r.citations.forEach((c, n) => {
@@ -829,8 +840,10 @@ function citeList(r) {
       className: "open" }));
     list.append(d);
   });
-  box.append(make("br"), iconed("span", "book-2", r.citations.length === 1 ? "From your documents · 1 source"
-    : `From your documents · ${r.citations.length} sources`, { className: "source book" }), list);
+  if (status === "grounded") box.append(make("br"), iconed("span", "book-2", r.citations.length === 1
+    ? "From your documents · 1 source" : `From your documents · ${r.citations.length} sources`,
+    { className: "source book" }));
+  box.append(list);
   return box;
 }
 

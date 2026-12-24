@@ -3,6 +3,9 @@ and explains from what it knows when the course does not have the answer.
 Lumi also REMEMBERS you: your name, your scores, your quizzes, the questions you got right
 and wrong, your hard topics and your last chats. So you can ask "what do you think of my
 scores?" and get a real, friendly answer about YOU."""
+import os
+from typing import Literal
+
 from pydantic import BaseModel
 
 from ai import ask_form
@@ -14,12 +17,38 @@ class Cite(BaseModel):
 
 
 class Answer(BaseModel):
-    found_in_course: bool   # true only if the sources really answer the question
-    cites: list[Cite]       # empty when found_in_course is false
+    # documents        = the sources answer it
+    # not_in_documents = a study question the sources do NOT answer
+    # about_me         = about the student (scores, progress, mistakes) - from memory
+    # chat             = hello, thanks, small talk
+    kind: Literal["documents", "not_in_documents", "about_me", "chat"]
+    false_premise: str      # "" or, in a few words, the wrong idea hidden in the question
+    cites: list[Cite]       # only for kind = documents
     text: str
 
 
 TOP_K = 4              # how many pieces of the documents Lumi reads for one question
+# on  = when the documents do not have it, Lumi says so, then may explain from general knowledge
+# off = strict: Lumi only says it is not in the documents (no outside explanation)
+GENERAL_KNOWLEDGE = (os.getenv("TUTOR_GENERAL_KNOWLEDGE") or "on").lower() != "off"
+
+# what the label under the answer says. The CODE decides it, never the AI alone.
+STATUSES = ("grounded", "unchecked", "not_in_documents", "about_me", "chat", "no_documents")
+
+
+def decide(kind, citations, has_documents):
+    """grounded         = at least one citation passed the word-for-word check
+    unchecked        = Lumi says it is in the documents, but no quote could be found there
+    not_in_documents = Lumi says the documents do not answer it (honest "I don't know")"""
+    if kind == "about_me":
+        return "about_me"
+    if kind == "chat":
+        return "chat"
+    if not has_documents:
+        return "no_documents"
+    if kind == "documents":
+        return "grounded" if any(c["verified"] for c in citations) else "unchecked"
+    return "not_in_documents"
 
 
 def _plain(text):
@@ -137,13 +166,19 @@ def memory_for(user_id):
     return "\n".join("- " + n for n in notes)
 
 
-def ask_tutor(question, pieces=None, finder=None, memory="", top_k=TOP_K):
-    """Returns {"text", "grounded", "citations", "where"}.
+def ask_tutor(question, pieces=None, finder=None, memory="", top_k=TOP_K,
+              general=GENERAL_KNOWLEDGE):
+    """Returns {"text", "status", "grounded", "citations", "false_premise", "where"}.
     grounded = true only when at least one citation passed the code checks."""
     found = [pieces[i] for i, _ in finder.find(question, top_k)] if pieces and finder else []
     sources = "\n\n".join(f'[S{n}] (document "{p.get("doc") or "course"}", '
                            f'{p.get("where") or "page " + str(p["page"])})\n{p["text"]}'
                            for n, p in enumerate(found, 1)) or "(no documents uploaded)"
+    outside = ("Then you may explain briefly from what you know, and say clearly that this "
+               "part is general knowledge, not from their documents."
+               if general else
+               "Do NOT explain it from outside knowledge. Say kindly that you can only answer "
+               "from their documents, and suggest uploading a document that covers it.")
     a = ask_form(f"""You are Lumi, a kind, warm firefly who teaches and who KNOWS this student.
 You talk like a friendly study buddy: easy words, short sentences, a little cheerful, never
 robotic. Use their first name sometimes. At most 6 sentences. No lists, no markdown.
@@ -151,26 +186,36 @@ robotic. Use their first name sometimes. At most 6 sentences. No lists, no markd
 What you remember about this student (from the app):
 {memory or "(nothing yet)"}
 
-How to answer:
-- If they ask about themselves (their scores, quizzes, progress, mistakes, what to study,
-  how they are doing), answer from your memory with real numbers and real topics. Be honest
-  and kind: praise what went well, name what to work on, and give one small next step.
-  Never invent numbers you do not have. found_in_course = false, cites = [].
-- If they ask about the course, read the sources below. If they answer the question,
-  answer ONLY with what they say: found_in_course = true, and for every source you used add
-  a cite with its number and a short quote (5 to 20 words) copied EXACTLY, letter for
-  letter, from that source. Add one small everyday example.
-- If the sources do NOT answer it, say clearly that it is not in their documents.
-  Then you may explain briefly from what you know, and say that this part is general
-  knowledge. found_in_course = false, cites = [].
-- Never cite a source that does not support what you said. Never invent a source number.
-- Remember the last chats, so a follow-up like "and why?" makes sense.
-- Do not start every answer the same way. No "Great question!".
+Choose the kind of answer:
+- about_me: they ask about themselves (scores, quizzes, progress, mistakes, what to study).
+  Answer from your memory with real numbers and real topics. Be honest and kind: praise what
+  went well, name what to work on, give one small next step. Never invent numbers. cites = [].
+- documents: the sources below REALLY answer the question. Answer ONLY with what they say.
+  For every source you used add a cite: its number and a short quote (5 to 20 words) copied
+  EXACTLY, letter for letter, from that source. Add one small everyday example.
+- not_in_documents: a study question the sources do not answer. Start by saying clearly
+  that it is not in their documents. {outside} cites = [].
+- chat: hello, thanks or small talk. cites = [].
+
+Wrong ideas: if the question takes something for granted that is false, or that the sources
+say the opposite of, write that wrong idea in false_premise (a few words) and correct it
+kindly in your answer, using the sources. Never agree with a wrong idea. Otherwise
+false_premise = "".
+
+Never cite a source that does not support what you said. Never invent a source number,
+a page, a name or a number. If you are not sure, say you are not sure.
+Remember the last chats, so a follow-up like "and why?" makes sense.
+Do not start every answer the same way. No "Great question!".
 
 Sources from the student's documents:
 {sources}
 
 Question: {question}""", Answer)
-    citations = check_cites(a.cites, found) if a.found_in_course else []
-    return {"text": a.text, "grounded": bool(citations), "citations": citations,
+    citations = check_cites(a.cites, found) if a.kind == "documents" else []
+    status = decide(a.kind, citations, bool(pieces))
+    premise = " ".join(a.false_premise.split())[:200]
+    if premise.lower() in ("none", "n/a", "no", "false", "-"):
+        premise = ""
+    return {"text": a.text, "status": status, "grounded": status == "grounded",
+            "citations": citations, "false_premise": premise,
             "where": citations[0]["where"] if citations else None}

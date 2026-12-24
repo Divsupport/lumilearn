@@ -69,3 +69,31 @@ def test_a_quote_that_is_not_in_the_source_is_not_shown():
 
 def test_only_real_pdf_pages_can_be_opened():
     assert pdf_page("page 12") == 12 and pdf_page("slide 2") is None and pdf_page("part 4") is None
+
+
+# ---------- honest labels (tutor.decide): the code decides, not the AI alone ----------
+from tutor import decide
+
+CHECKED = [{"verified": True}]
+NOT_CHECKED = [{"verified": False}]
+
+
+def test_documents_answer_with_a_checked_quote_is_grounded():
+    assert decide("documents", CHECKED, True) == "grounded"
+
+
+def test_documents_answer_without_a_checked_quote_is_marked_unchecked():
+    assert decide("documents", NOT_CHECKED, True) == "unchecked"
+    assert decide("documents", [], True) == "unchecked"
+
+
+def test_not_in_documents_is_an_honest_abstention():
+    assert decide("not_in_documents", [], True) == "not_in_documents"
+
+
+def test_no_documents_uploaded_is_said_clearly():
+    assert decide("documents", CHECKED, False) == "no_documents"
+
+
+def test_questions_about_me_are_not_called_unsupported():
+    assert decide("about_me", [], True) == "about_me"

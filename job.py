@@ -98,4 +98,5 @@ def run(action, inputs, files, user_id):
                       finder_for(user_id, pieces, shelf_key) if pieces else None, memory)
     return {"blocks": [{"type": "tutor", "text": reply["text"], "where": reply["where"],
                         "grounded": reply["grounded"], "citations": reply["citations"],
+                        "status": reply["status"], "false_premise": reply["false_premise"],
                         "has_documents": bool(pieces)}]}
