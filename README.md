@@ -1,7 +1,7 @@
 # LumiLearn ✨
 Turns a course PDF into a quiz that remembers your mistakes and shows the page.
 
-Live: https://lumilearn.YOUR-DOMAIN.com
+Live: https://lumilearn.syskko.com
 
 ![demo](docs/demo.gif)
 
