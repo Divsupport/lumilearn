@@ -99,4 +99,5 @@ def run(action, inputs, files, user_id):
     return {"blocks": [{"type": "tutor", "text": reply["text"], "where": reply["where"],
                         "grounded": reply["grounded"], "citations": reply["citations"],
                         "status": reply["status"], "false_premise": reply["false_premise"],
+                        "learn_more": reply["learn_more"],
                         "has_documents": bool(pieces)}]}

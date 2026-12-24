@@ -24,6 +24,7 @@ class Answer(BaseModel):
     kind: Literal["documents", "not_in_documents", "about_me", "chat"]
     false_premise: str      # "" or, in a few words, the wrong idea hidden in the question
     cites: list[Cite]       # only for kind = documents
+    learn_more: list[str]   # not_in_documents: 1 or 2 short topics to look up, like "learning rate"
     text: str
 
 
@@ -34,6 +35,20 @@ GENERAL_KNOWLEDGE = (os.getenv("TUTOR_GENERAL_KNOWLEDGE") or "on").lower() != "o
 
 # what the label under the answer says. The CODE decides it, never the AI alone.
 STATUSES = ("grounded", "unchecked", "not_in_documents", "about_me", "chat", "no_documents")
+
+
+def learn_more_links(topics):
+    """'Learn more' links. The AI only gives TOPICS; the code builds the links to a
+    Wikipedia search, so a link can never be made up or point to a fake page."""
+    import re
+    from urllib.parse import quote
+    out = []
+    for t in topics[:2]:
+        t = re.sub(r"[^\w\s'\-]", "", str(t)).strip()[:60]
+        if len(t) >= 3 and t.lower() not in [o["topic"].lower() for o in out]:
+            out.append({"topic": t, "site": "Wikipedia",
+                        "url": "https://en.wikipedia.org/w/index.php?search=" + quote(t)})
+    return out
 
 
 def decide(kind, citations, has_documents):
@@ -174,8 +189,11 @@ def ask_tutor(question, pieces=None, finder=None, memory="", top_k=TOP_K,
     sources = "\n\n".join(f'[S{n}] (document "{p.get("doc") or "course"}", '
                            f'{p.get("where") or "page " + str(p["page"])})\n{p["text"]}'
                            for n, p in enumerate(found, 1)) or "(no documents uploaded)"
-    outside = ("Then you may explain briefly from what you know, and say clearly that this "
-               "part is general knowledge, not from their documents."
+    outside = ("Then really help: give a clear, correct answer from general knowledge in "
+               "3 to 4 sentences, and say that this part is general knowledge, not from their "
+               "documents. Never just say you do not know. If you are not sure of a fact, say so. "
+               "Never write a link, a website or a book title yourself. Instead put 1 or 2 short "
+               "topics to look up in learn_more (like 'learning rate')."
                if general else
                "Do NOT explain it from outside knowledge. Say kindly that you can only answer "
                "from their documents, and suggest uploading a document that covers it.")
@@ -195,6 +213,7 @@ Choose the kind of answer:
   EXACTLY, letter for letter, from that source. Add one small everyday example.
 - not_in_documents: a study question the sources do not answer. Start by saying clearly
   that it is not in their documents. {outside} cites = [].
+  (learn_more = [] for every other kind.)
 - chat: hello, thanks or small talk. cites = [].
 
 Wrong ideas: if the question takes something for granted that is false, or that the sources
@@ -216,6 +235,8 @@ Question: {question}""", Answer)
     premise = " ".join(a.false_premise.split())[:200]
     if premise.lower() in ("none", "n/a", "no", "false", "-"):
         premise = ""
+    links = learn_more_links(a.learn_more) if general and status in (
+        "not_in_documents", "no_documents") else []
     return {"text": a.text, "status": status, "grounded": status == "grounded",
-            "citations": citations, "false_premise": premise,
+            "citations": citations, "false_premise": premise, "learn_more": links,
             "where": citations[0]["where"] if citations else None}

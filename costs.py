@@ -59,9 +59,20 @@ def price_of(model):
         return _prices.get(model)
 
 
+# a running count in memory (the evaluation reads it, even without a database)
+TALLY = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "cost_reported": 0.0, "with_cost": 0}
+
+
 def record(feature, model, tokens_in, tokens_out, cost_reported, seconds, ok,
            user_id=None, job_id=None, local=False):
     """Write one line in the money diary. Never stops the app if it fails."""
+    with _lock:
+        TALLY["calls"] += 1
+        TALLY["tokens_in"] += tokens_in
+        TALLY["tokens_out"] += tokens_out
+        if cost_reported is not None:
+            TALLY["cost_reported"] += cost_reported
+            TALLY["with_cost"] += 1
     if not has_db():
         return
     try:
