@@ -169,6 +169,8 @@ def me(request):
     uploads = questions = ads = all_uploads = all_questions = None   # None = unlimited (premium)
     tomorrow_in = questions_in = 0                                    # the 24-hour clocks
     with db.pool.connection() as line:
+        lead = line.execute("SELECT full_name FROM profiles WHERE user_id = %s",
+                            (user["id"],)).fetchone()          # the name from "About you"
         if user["plan"] != "pro":
             all_uploads = uploads_allowed(line, user["id"])
             all_questions = questions_allowed(line, user["id"])
@@ -184,7 +186,8 @@ def me(request):
         "uploads_total": all_uploads, "questions_total": all_questions,
         "tomorrow_in": tomorrow_in, "questions_in": questions_in, "offer_left": offer_left(user), "ads": ads,
         "remember": track.remember(user),
-        "ask_profile": user.get("ask_profile", False),          # new member: show "About you" once
+        "name": lead["full_name"] if lead else None,
+        "ask_profile": lead is None,          # no "About you" yet (new or older member): ask once
         "max_mb": MAX_MB_PRO if user["plan"] == "pro" else MAX_MB_FREE,
         "max_questions": PRO_MAX_QUESTIONS if user["plan"] == "pro" else FREE_MAX_QUESTIONS}})
 

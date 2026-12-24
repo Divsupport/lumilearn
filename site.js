@@ -175,8 +175,8 @@ function showUser(user) {                         // the little name tag on the 
   if (!person) return;
   person.replaceChildren();
   if (user) {
-    const pill = make("a", null, { className: "pill", href: "/" });
-    pill.append(make("span", user.email), make("span", user.plan === "pro" ? "Premium" : "Free",
+    const pill = make("a", null, { className: "pill", href: "/", title: user.email });
+    pill.append(make("span", user.name || user.email), make("span", user.plan === "pro" ? "Premium" : "Free",
       { className: "badge" + (user.plan === "pro" ? " pro" : "") }));
     person.append(pill);
   } else {

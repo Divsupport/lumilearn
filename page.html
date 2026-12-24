@@ -443,7 +443,7 @@ function howItWorks() {
 
 // ---------- the app ----------
 function showApp() {
-  const hello = user.email.split("@")[0], last = user.remember;
+  const hello = user.name ? user.name.split(" ")[0] : "there", last = user.remember;
   const said = last && (last.input.length > 70 ? last.input.slice(0, 70) + "…" : last.input);
   main.append(hero(last ? `Welcome back, ${hello}!` : `Hi ${hello}!`, "What shall we learn today?",
     last ? `Lumi remembers you. Last time you ${last.action === "question" ? "asked" : "uploaded"}: "${said}"`
@@ -728,6 +728,7 @@ async function aboutYou() {
       await send("/api/profile", data);
       d.close(); d.remove();
       user.ask_profile = false;
+      location.reload();                                   // show the new name everywhere
     });
   };
   d.append(top, inside);

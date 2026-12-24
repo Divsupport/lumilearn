@@ -63,21 +63,31 @@ CREATE TABLE IF NOT EXISTS messages (
 
 def make_routes(who, takes_json, answer, problem):
     import db
+    import track
+
+    def practice_day(me):
+        """The member's practice 'today'. While their 24-hour countdown runs, the day stays
+        the same. When the countdown ends, a new practice day starts (and new cards come back).
+        Members who never run out: a normal day."""
+        row = db.one("SELECT (min(until) - make_interval(hours => %s))::date AS day FROM limits "
+                     "WHERE user_id = %s AND until > now()", track.WAIT_HOURS, me)
+        return (row and row["day"]) or db.one("SELECT current_date AS day")["day"]
 
     def see_card(request):
         user = who(request)
         if not user:
             return problem("Please log in first.", 401)
         me = user["id"]
+        day = practice_day(me)
         wanted = request.query_params.get("id", "")
         if wanted.isdigit():                       # one card of a quiz you are playing
             card = db.one("SELECT id, data FROM cards WHERE id = %s AND user_id = %s "
-                          "AND due <= current_date", int(wanted), me)
+                          "AND due <= %s", int(wanted), me, day)
         else:                                      # the next card Lumi picked for today
             card = db.one("SELECT id, data FROM cards WHERE user_id = %s "
-                          "AND due <= current_date ORDER BY due, box, id LIMIT 1", me)
+                          "AND due <= %s ORDER BY due, box, id LIMIT 1", me, day)
         due = db.one("SELECT count(*) AS n FROM cards WHERE user_id = %s "
-                     "AND due <= current_date", me)["n"]
+                     "AND due <= %s", me, day)["n"]
         topics = db.many("SELECT topic, sum(correct) * 100 / sum(asked) AS score FROM cards "
                          "WHERE user_id = %s AND asked > 0 GROUP BY topic ORDER BY 2", me)
         topics = [{"topic": t["topic"], "score": int(t["score"])} for t in topics]
@@ -87,8 +97,8 @@ def make_routes(who, takes_json, answer, problem):
         if weak:
             plan += " Read again: " + " and ".join(weak) + "."
         # when do the next cards come back? (for the "all done" message)
-        later = db.one("SELECT min(due) - current_date AS days, count(*) AS n FROM cards "
-                       "WHERE user_id = %s AND due > current_date", me)
+        later = db.one("SELECT min(due) - %s AS days, count(*) AS n FROM cards "
+                       "WHERE user_id = %s AND due > %s", day, me, day)
         # we do NOT send the right answer, or people could peek
         return answer({"plan": plan, "topics": topics, "due": due,
                        "next_in_days": later["days"], "later": later["n"], "card": card and {
@@ -97,8 +107,9 @@ def make_routes(who, takes_json, answer, problem):
 
     def answer_card(request, data):
         user = who(request)
+        day = user and practice_day(user["id"])
         card = user and db.one("SELECT * FROM cards WHERE id = %s AND user_id = %s "
-                               "AND due <= current_date", int(data.get("id") or 0), user["id"])
+                               "AND due <= %s", int(data.get("id") or 0), user["id"], day)
         if not card:
             return problem("This card is not for today.", 404)
         q = card["data"]
@@ -107,7 +118,7 @@ def make_routes(who, takes_json, answer, problem):
         box = next_box(card["box"], right)
         changed = db.do("UPDATE cards SET box = %s, due = %s, asked = asked + 1, "
                         "correct = correct + %s WHERE id = %s AND due = %s",
-                        box, next_day(box, date.today()), int(right), card["id"], card["due"])
+                        box, next_day(box, day), int(right), card["id"], card["due"])
         quiz = str(data.get("quiz") or "")              # which quiz (upload) this answer is for
         quiz = int(quiz) if quiz.isdigit() else None
         if changed:                                     # only once, even after a double click
