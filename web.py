@@ -326,11 +326,12 @@ async def go_pay(request):
         data = await request.json()
     except ValueError:
         data = {}
-    plan = "year" if isinstance(data, dict) and data.get("plan") == "year" else "month"
-    return await run_in_threadpool(start_paying, request, plan)
+    data = data if isinstance(data, dict) else {}
+    plan = "year" if data.get("plan") == "year" else "month"
+    return await run_in_threadpool(start_paying, request, plan, data.get("consent") is True)
 
 
-def start_paying(request, plan):
+def start_paying(request, plan, consent=False):
     user = who(request)
     if not user:
         return problem("Please log in first.", 401)
@@ -340,8 +341,10 @@ def start_paying(request, plan):
         return problem("The yearly plan is not switched on yet. Try monthly.")
     if user["plan"] == "pro":
         return answer({"url": pay.manage_page(user)})
+    if not consent:
+        return problem("Please accept the terms and the 14-day withdrawal notice first.")
     # in the first hours after sign up, Stripe gets the welcome discount
-    track.note(user["id"], user["email"], "pay", plan)
+    track.note(user["id"], user["email"], "pay", f"{plan} · accepted terms and withdrawal notice")
     return answer({"url": pay.pay_page(user, intro=offer_left(user) > 0, plan=plan)})
 
 

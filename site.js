@@ -200,8 +200,10 @@ function footer() {
   inside.append(about,
     column("Product", [["/", "Open the app"], ["/pricing", "Pricing"], ["/faq", "FAQ"]]),
     column("Company", [["/about", "About us"], ["/contact", "Contact us"]]),
-    column("Legal", [["/legal#privacy", "Privacy"],
-      ["/legal#cookies", "Cookies"], ["/legal#terms", "Terms of use and sale"]]));
+    column("Legal", [["/terms", "Terms and Conditions"], ["/privacy", "Privacy Policy"],
+      ["/cookies", "Cookie Policy"], ["/refunds", "Refunds and withdrawal"],
+      ["/subscriptions", "Subscriptions and cancellation"], ["/acceptable-use", "Acceptable use"],
+      ["/ai-disclaimer", "AI disclaimer"], ["/cookies#your-choices", "Cookie settings"]]));
   const end = make("div", null, { className: "end" });
   end.append(make("span", `© ${new Date().getFullYear()} LumiLearn. All rights reserved.`),
              make("span", "Made with care by Lumi"));
@@ -235,15 +237,43 @@ function secretBox(input) {                       // a password box with an eye 
 }
 
 // ---------- Go Premium: open the Stripe payment page ----------
-async function goPremium(app, button, place, plan = "month") {
+async function goPremium(app, button, place, plan = "month", agreed = false) {
   if (!app.can_pay) {
     place.replaceChildren(note("Payments are not switched on yet. Come back soon!", "warn"));
     return;
   }
+  const { user } = await Site.me;
+  if (user && user.plan !== "pro" && !agreed) {
+    return askConsent(app, button, place, plan);    // EU law: agree before a digital service starts
+  }
   await attempt(button, place, async () => {
     button.textContent = "Opening the safe payment page…";
-    location.href = (await send("/api/pay", { plan })).url;
+    location.href = (await send("/api/pay", { plan, consent: true })).url;
   });
+}
+
+// Shown once before checkout: the policies, and the 14-day withdrawal consent (art. L221-25).
+function askConsent(app, button, place, plan) {
+  const box = make("div", null, { className: "consent note warn" });
+  box.style.display = "block";
+  const intro = make("p", null, { style: "margin:0 0 8px" });
+  intro.append("Before you pay, please read our ", make("a", "Terms", { href: "/terms" }), ", ",
+    make("a", "Subscription and Cancellation Policy", { href: "/subscriptions" }), " and ",
+    make("a", "Refund and Withdrawal Policy", { href: "/refunds" }), ".");
+  const tick = make("input", null, { type: "checkbox" });
+  const label = make("label", null, { className: "check", style: "align-items:flex-start" });
+  label.append(tick, make("span", "I want Premium to start right away. I understand that if I withdraw "
+    + "within 14 days, I may have to pay for the days I already used. Premium renews automatically "
+    + "until I cancel."));
+  const go = make("button", "Continue to payment", { className: "btn gold", type: "button",
+                                                     style: "margin-top:10px" });
+  const errors = make("div");
+  go.onclick = () => {
+    if (!tick.checked) { errors.replaceChildren(note("Please tick the box to continue.", "bad")); return; }
+    goPremium(app, go, errors, plan, true);
+  };
+  box.append(intro, label, go, errors);
+  place.replaceChildren(box);
 }
 
 // ---------- the welcome gift: a cheaper first month, for 2 hours after sign up ----------

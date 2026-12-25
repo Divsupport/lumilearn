@@ -345,7 +345,8 @@ function door(place, screen, info = {}) {
       agree = make("input", null, { type: "checkbox", id: "agree" });
       const label = make("label", null, { className: "check", htmlFor: "agree" });
       const words = make("span", "I accept the ");
-      words.append(make("a", "terms and privacy rules", { href: "/legal" }), ".");
+      words.append(make("a", "Terms and Conditions", { href: "/terms", target: "_blank" }),
+        " and have read the ", make("a", "Privacy Policy", { href: "/privacy", target: "_blank" }), ".");
       label.append(agree, words); form.append(label);
     }
     const go = button(joining ? "Make my account" : "Log in");

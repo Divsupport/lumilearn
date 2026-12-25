@@ -14,6 +14,8 @@ from boxes import next_box, next_day
 HERE = Path(__file__).parent
 PAGES = {"pricing": "pricing.html", "contact": "contact.html", "faq": "faq.html",
          "about": "about.html"}
+PAGES.update({name: f"legal/{name}.html" for name in (
+    "terms", "privacy", "cookies", "refunds", "subscriptions", "acceptable-use", "ai-disclaimer")})
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS courses (
