@@ -39,7 +39,8 @@ Answer:
 
 Question for you: is EVERY statement in the answer that is presented as coming from the
 documents supported by the passages? Statements clearly labelled as general knowledge, and
-kind words, do not count. yes = all supported, partly = some not supported, no = mostly not.""")
+kind words, do not count. An example that starts with "Imagine" or "For example" counts only
+if it adds a new fact or says something the passages contradict. yes = all supported, partly = some not supported, no = mostly not.""")
 
 
 def answer_relevance(question, answer):
@@ -50,7 +51,8 @@ Answer:
 {answer}
 
 Question for you: does the answer directly address the question? An honest "this is not in
-your documents" counts as relevant when the documents really do not answer it.
+your documents" counts as relevant when the documents really do not answer it. If the question
+contains a false idea, kindly correcting that idea counts as relevant.
 yes = directly answers, partly = vague or half, no = off topic.""")
 
 
@@ -61,5 +63,6 @@ def context_relevance(question, found):
 Passages found by the search:
 {passages(found)}
 
-Question for you: do these passages contain the information needed to answer the question?
+Question for you: do these passages contain the information needed to answer the question,
+or to correct it if the question contains a false idea?
 yes = clearly, partly = some of it, no = not at all.""")

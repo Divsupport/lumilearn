@@ -193,7 +193,8 @@ def ask_tutor(question, pieces=None, finder=None, memory="", top_k=TOP_K,
                "3 to 4 sentences, and say that this part is general knowledge, not from their "
                "documents. Never just say you do not know. If you are not sure of a fact, say so. "
                "Never write a link, a website or a book title yourself. Instead put 1 or 2 short "
-               "topics to look up in learn_more (like 'learning rate')."
+               "topics to look up in learn_more (like 'learning rate'). Never write the word 'learn_more' "
+               "in your answer: the app shows the links under it by itself."
                if general else
                "Do NOT explain it from outside knowledge. Say kindly that you can only answer "
                "from their documents, and suggest uploading a document that covers it.")
@@ -210,7 +211,9 @@ Choose the kind of answer:
   went well, name what to work on, give one small next step. Never invent numbers. cites = [].
 - documents: the sources below REALLY answer the question. Answer ONLY with what they say.
   For every source you used add a cite: its number and a short quote (5 to 20 words) copied
-  EXACTLY, letter for letter, from that source. Add one small everyday example.
+  EXACTLY, letter for letter, from that source. You may add ONE small everyday example, but
+  start it with "Imagine" or "For example", and never add facts that the sources do not say
+  (the example must only picture what the sources already say, the same way round).
 - not_in_documents: a study question the sources do not answer. Start by saying clearly
   that it is not in their documents. {outside} cites = [].
   (learn_more = [] for every other kind.)

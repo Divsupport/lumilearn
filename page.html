@@ -40,6 +40,9 @@
   .source.book { background: #fff4cf; color: #6f4a00; }
   .source.mind { background: #e6f0ff; color: #1d4f9c; }
   .source.warn { background: #ffe9e0; color: #8a2d0b; }
+  .current { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: #f8f6ff; border: 1px solid #e6e0ff; }
+  .current p { margin: 0 0 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .current .bar { margin-bottom: 10px; }
   .learnmore { margin: 8px 0 0; font-size: 13px; color: #5c5670; }
   .learnmore a { font-weight: 700; }
   .cites { display: grid; gap: 8px; margin-top: 10px; }
@@ -563,7 +566,34 @@ function uploadCard() {
     });
   };
   fillUploadsChips();
+  coursePlace = out; refreshCourse();               // after a refresh: show the current course again
   return c;
+}
+
+// The course on the Upload card stays until all its questions are answered (the server knows).
+let coursePlace = null;
+async function refreshCourse() {
+  if (!coursePlace || coursePlace.querySelector(".busy")) return;   // a new upload is running
+  let course = null;
+  try { ({ course } = await call("/api/current-course")); } catch { return; }
+  coursePlace.querySelectorAll(".current").forEach(e => e.remove());
+  if (!course) return;
+  const box = make("div", null, { className: "current" });
+  const head = make("p");
+  head.append(iconed("strong", "book-2", course.name),
+    make("span", ` · ${course.answered} of ${course.made} questions done`, { className: "small" }));
+  const bar = make("div", null, { className: "bar" }), fill = make("i");
+  fill.style.width = Math.round(course.answered * 100 / course.made) + "%"; bar.append(fill);
+  const go = iconed("button", "school-bell", course.answered ? "Continue my quiz" : "Play my quiz now",
+    { className: "btn wide", type: "button" });
+  go.onclick = () => {
+    const round = getRound();
+    if (!round || String(round.quiz) !== String(course.quiz)) startRound(course.left, course.quiz);
+    if (app.cards) refreshCards();
+    cardsPlace?.scrollIntoView({ behavior: "smooth" });
+  };
+  box.append(head, bar, go);
+  coursePlace.prepend(box);
 }
 
 let uploadsChips;
@@ -1096,6 +1126,7 @@ function showQuestion(q, round) {
 }
 
 async function showScore(round) {
+  setTimeout(refreshCourse, 500);                   // the course card may be finished now
   const total = round.ids.length - round.skipped;
   if (total <= 0) { saveRound(null); return refreshCards(); }
   if (!round.result && !round.saved) {            // the server counts the score, once

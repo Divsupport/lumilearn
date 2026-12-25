@@ -252,6 +252,30 @@ def make_routes(who, takes_json, answer, problem):
                                      for d in library.shelf(user["id"])],
                        "max": library.MAX_DOCS})
 
+    def current_course(request):
+        """The course on the Upload card: the last quiz you made since you logged in.
+        It stays (also after a refresh, on any device) until all its questions are answered.
+        Logging out clears the card; your documents stay on the shelf."""
+        user = who(request)
+        if not user:
+            return problem("Please log in first.", 401)
+        job = db.one("""SELECT id, result, created FROM jobs WHERE user_id = %s AND action = 'quiz'
+            AND status = 'done' AND created > coalesce((SELECT max(at) FROM activity
+            WHERE user_id = %s AND action = 'logout'), '-infinity') ORDER BY id DESC LIMIT 1""",
+                     user["id"], user["id"])
+        rounds = [b for b in ((job and job["result"] or {}).get("blocks") or []) if b.get("type") == "round"]
+        if not rounds or not rounds[0].get("ids"):
+            return answer({"course": None})
+        ids = [int(i) for i in rounds[0]["ids"]]
+        done = {r["card_id"] for r in db.many("SELECT DISTINCT card_id FROM answers WHERE user_id = %s "
+                                               "AND quiz_id = %s", user["id"], job["id"])}
+        left = [i for i in ids if i not in done]
+        if not left:                                   # every question answered: the card is free again
+            return answer({"course": None})
+        return answer({"course": {"quiz": job["id"], "name": rounds[0].get("doc") or "your last course",
+                                  "made": len(ids), "answered": len(ids) - len(left), "left": left,
+                                  "uploaded": job["created"].isoformat()}})
+
     def delete_document(request, data):
         user = who(request)
         if not user:
@@ -312,6 +336,7 @@ def make_routes(who, takes_json, answer, problem):
             Route("/api/quizzes/{id:int}", quiz_answers),
             Route("/api/contact", takes_json(contact), methods=["POST"]),
             Route("/api/documents", documents),
+            Route("/api/current-course", current_course),
             Route("/api/documents/{id:int}/delete", takes_json(delete_document), methods=["POST"]),
             Route("/api/documents/{id:int}/file", document_file),
             Route("/site.css", css), Route("/site.js", js), Route("/lang.js", lang_js),

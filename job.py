@@ -84,7 +84,7 @@ def run(action, inputs, files, user_id):
         finder_for(user_id, shelf, shelf_key)  # get the tutor ready for all your documents
         return {"blocks": [{"type": "text", "look": "good",
                             "text": f"I made {len(questions)} questions. Let's play!"},
-                           {"type": "round", "ids": ids}]}
+                           {"type": "round", "ids": ids, "doc": name}]}
 
     import library
     from tutor import ask_tutor, memory_for
