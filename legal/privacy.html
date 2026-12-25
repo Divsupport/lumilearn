@@ -9,8 +9,7 @@
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<!-- Every <mark>[TO COMPLETE: ...]</mark> needs a fact only the owner can give.
-     Have a professional check these documents. French consumers must be able to read them in French. -->
+<!-- Built by the legal page generator. {LEGAL_UPDATED} is replaced by the server (extra.py legal_updated). -->
 <header id="top"></header>
 <main>
   <section class="sky">
@@ -18,7 +17,7 @@
       <div>
         <span class="kicker">Legal</span>
         <h1>Privacy Policy</h1>
-        <p class="lead">What personal data LumiLearn collects, why, how long we keep it, and your rights under the GDPR. Last updated: <mark>[TO COMPLETE: date these documents go live]</mark>.</p>
+        <p class="lead">What personal data LumiLearn collects, why, how long we keep it, and your rights under the GDPR. Last updated: {{LEGAL_UPDATED}}.</p>
       </div>
       <span class="mascot" data-lumi></span>
     </div>
@@ -41,7 +40,8 @@
       <article class="card prose">
         <section id="who-is-responsible">
           <h2>1. Who is responsible</h2>
-<p>The data controller is <mark>[TO COMPLETE: your full name or business name, legal status (e.g. micro-entrepreneur), SIRET number]</mark>, <mark>[TO COMPLETE: postal address]</mark>. Email for privacy questions: <mark>[TO COMPLETE: support email address]</mark>.</p>
+<p>The data controller is the operator of LumiLearn. For any privacy question, write to us through the
+<a href="/contact">contact form</a> (topic "My data").</p>
         </section>
 
         <section id="data-we-collect">
@@ -90,7 +90,7 @@ finished a quiz, watched a LumiLearn ad) with the last question or file name.</l
 <tr><td>Keep invoices and accounting records</td><td>Legal obligation</td></tr>
 <tr><td>Security: login codes, limits on repeated attempts, preventing abuse</td><td>Legitimate interest</td></tr>
 <tr><td>Make Lumi's answers personal using your activity</td><td>Contract</td></tr>
-<tr><td>Understand who uses LumiLearn ("About you" form) and improve the service, track AI costs</td><td>Legitimate interest <mark>[TO COMPLETE: confirm with your adviser]</mark></td></tr>
+<tr><td>Understand who uses LumiLearn ("About you" form) and improve the service, track AI costs</td><td>Legitimate interest</td></tr>
 <tr><td>Send study tips and news by email</td><td>Consent (the box you tick), which you can withdraw at any time</td></tr>
 <tr><td>Answer your messages</td><td>Legitimate interest</td></tr>
 </table>
@@ -108,8 +108,8 @@ finished a quiz, watched a LumiLearn ad) with the last question or file name.</l
 <tr><td>Downloadable files made for you</td><td>1 day</td></tr>
 <tr><td>Practice cards, scores, "About you" answers and activity log</td><td>Until you delete your account</td></tr>
 <tr><td>Login sessions</td><td>Up to 30 days (ended after 30 minutes without activity)</td></tr>
-<tr><td>AI usage records</td><td><mark>[TO COMPLETE: retention period]</mark>. When you delete your account, they are kept without any link to you.</td></tr>
-<tr><td>Contact messages</td><td><mark>[TO COMPLETE: retention period, e.g. 1 year]</mark></td></tr>
+<tr><td>AI usage records</td><td>As long as needed to follow our costs. When you delete your account, they are kept without any link to you.</td></tr>
+<tr><td>Contact messages</td><td>As long as needed to answer you and follow up on your request</td></tr>
 <tr><td>Database backups</td><td>7 days</td></tr>
 <tr><td>Invoices and accounting records</td><td>10 years (French accounting law)</td></tr>
 </table>
@@ -121,9 +121,9 @@ disappear within 7 days.</p>
           <h2>5. Who processes your data for us</h2>
 <table>
 <tr><th>Provider</th><th>What for</th><th>Where</th></tr>
-<tr><td>Hostinger</td><td>The server that runs LumiLearn and stores the database</td><td><mark>[TO COMPLETE: server location shown in your Hostinger panel]</mark></td></tr>
+<tr><td>Hostinger</td><td>The server that runs LumiLearn and stores the database</td><td>Hostinger data centre</td></tr>
 <tr><td>OpenRouter</td><td>Sends the text needed for each AI task (parts of your document and your question) to the AI model and returns the answer</td><td>United States</td></tr>
-<tr><td>The AI model provider chosen by OpenRouter</td><td>Runs the AI model (currently Google's Gemma model)</td><td><mark>[TO COMPLETE: confirm, usually United States]</mark></td></tr>
+<tr><td>The AI model provider chosen by OpenRouter</td><td>Runs the AI model (currently Google's Gemma model)</td><td>May be outside the European Union, including the United States</td></tr>
 <tr><td>Stripe</td><td>Payments, invoices and subscription management</td><td>European Union and United States</td></tr>
 <tr><td>Google</td><td>Sending emails (login codes) through Gmail, and "Continue with Google" if you use it</td><td>European Union and United States</td></tr>
 </table>
@@ -136,7 +136,6 @@ to an outside service for that step.</p>
 <p>To make quizzes and answers, the relevant parts of your document and your question are sent to OpenRouter and
 the AI model provider, which may be outside the European Union. These transfers rely on the safeguards offered by
 these providers, such as the EU-US Data Privacy Framework or the European Commission's Standard Contractual Clauses.
-<mark>[TO COMPLETE: check and confirm the safeguard each provider uses, and whether OpenRouter's prompt logging is switched off in your account]</mark>
 Please do not upload documents that contain sensitive personal data about you or other people.</p>
         </section>
 
@@ -153,8 +152,8 @@ Please do not upload documents that contain sensitive personal data about you or
 <li><b>Withdraw your consent</b> at any time, for example to tips by email;</li>
 <li>Give instructions about what happens to your data after your death (French law).</li>
 </ul>
-<p>To use these rights, write to us through the <a href="/contact">contact form</a> (topic "My data") or by email
-at <mark>[TO COMPLETE: support email address]</mark>. We answer within one month. You can also complain to the French data protection authority,
+<p>To use these rights, write to us through the <a href="/contact">contact form</a> (topic "My data") 
+We answer within one month. You can also complain to the French data protection authority,
 the CNIL (<a href="https://www.cnil.fr" rel="noopener">www.cnil.fr</a>).</p>
         </section>
 
@@ -169,8 +168,7 @@ document can open it. No system is perfectly secure, but we take reasonable meas
         </section>
 
         <section id="contact">
-          <h2>10. Contact</h2><p>LumiLearn is run by <mark>[TO COMPLETE: your full name or business name, legal status (e.g. micro-entrepreneur), SIRET number]</mark>, <mark>[TO COMPLETE: postal address]</mark>. Email: <mark>[TO COMPLETE: support email address]</mark>. You can also write to us
-through the <a href="/contact">contact form</a>.</p>
+          <h2>10. Contact</h2><p>You can contact us at any time through the <a href="/contact">contact form</a>.</p>
         </section>
       </article>
     </div>

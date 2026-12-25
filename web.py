@@ -393,7 +393,8 @@ def home(request):
 
 
 def legal(request):
-    return FileResponse(HERE / "legal.html")
+    from extra import legal_page                  # fills in the "Last updated" date
+    return legal_page("legal.html")
 
 
 def health(request):

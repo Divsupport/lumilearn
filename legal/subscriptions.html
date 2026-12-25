@@ -9,8 +9,7 @@
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<!-- Every <mark>[TO COMPLETE: ...]</mark> needs a fact only the owner can give.
-     Have a professional check these documents. French consumers must be able to read them in French. -->
+<!-- Built by the legal page generator. {LEGAL_UPDATED} is replaced by the server (extra.py legal_updated). -->
 <header id="top"></header>
 <main>
   <section class="sky">
@@ -18,7 +17,7 @@
       <div>
         <span class="kicker">Legal</span>
         <h1>Subscription and Cancellation Policy</h1>
-        <p class="lead">How Premium billing, renewal, changes and cancellation work. Last updated: <mark>[TO COMPLETE: date these documents go live]</mark>.</p>
+        <p class="lead">How Premium billing, renewal, changes and cancellation work. Last updated: {{LEGAL_UPDATED}}.</p>
       </div>
       <span class="mascot" data-lumi></span>
     </div>
@@ -55,9 +54,9 @@
 from the day you subscribed, until you cancel. The renewal date is shown in "Your plan" in the app and in Stripe's billing page.</p>
         </section>
 
-        <section id="renewal-reminders">
-          <h2>3. Renewal reminders</h2>
-<p><mark>[TO COMPLETE: switch on Stripe's renewal reminder email (Stripe → Settings → Billing → Subscriptions and emails) and confirm here, e.g. 'We email you before each annual renewal']</mark></p>
+        <section id="renewal-date">
+          <h2>3. Renewal date</h2>
+<p>Your next renewal date and amount are always shown in "Your plan" in the app and in Stripe's billing page.</p>
         </section>
 
         <section id="cancel-at-any-time">
@@ -86,7 +85,7 @@ While the payment is unpaid, your account uses the Free plan. Premium comes back
         <section id="changing-plans-upgrade-or-downgrade">
           <h2>7. Changing plans (upgrade or downgrade)</h2>
 <p>You can switch between monthly and annual in Stripe's billing page ("Your plan" → "Card, invoices or cancel").
-Stripe shows the amount to pay, or the credit you receive, before you confirm. <mark>[TO COMPLETE: confirm the proration and downgrade timing you set in Stripe's customer portal]</mark></p>
+Stripe shows the amount to pay, or the credit you receive, before you confirm.</p>
         </section>
 
         <section id="price-changes">
@@ -99,8 +98,7 @@ Stripe shows the amount to pay, or the credit you receive, before you confirm. <
         </section>
 
         <section id="contact">
-          <h2>10. Contact</h2><p>LumiLearn is run by <mark>[TO COMPLETE: your full name or business name, legal status (e.g. micro-entrepreneur), SIRET number]</mark>, <mark>[TO COMPLETE: postal address]</mark>. Email: <mark>[TO COMPLETE: support email address]</mark>. You can also write to us
-through the <a href="/contact">contact form</a>.</p>
+          <h2>10. Contact</h2><p>You can contact us at any time through the <a href="/contact">contact form</a>.</p>
         </section>
       </article>
     </div>

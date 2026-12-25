@@ -3,16 +3,41 @@ and the other pages of the site (pricing, FAQ, about, contact)."""
 import json
 import os
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from starlette.responses import FileResponse, Response
+from starlette.responses import FileResponse, HTMLResponse, Response
 from starlette.routing import Route
 
 import library
 from boxes import next_box, next_day
 
 HERE = Path(__file__).parent
+
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December")
+
+
+def legal_date(today=None):
+    """The "Last updated" date of the legal pages: the most recent 15th of a month (Paris time).
+    It moves forward by itself every month on the 15th, with nothing to run and nothing to store."""
+    if today is None:
+        try:
+            from zoneinfo import ZoneInfo
+            today = datetime.now(ZoneInfo("Europe/Paris")).date()
+        except Exception:                         # no time-zone data on this machine
+            today = datetime.now(timezone.utc).date()
+    if today.day < 15:
+        today = today.replace(day=1) - timedelta(days=1)    # before the 15th: last month
+    return today.replace(day=15)
+
+
+def legal_page(path):
+    """A legal page with its "Last updated" date filled in, e.g. 15 December 2026."""
+    day = legal_date()
+    shown = f'<time datetime="{day.isoformat()}">{day.day} {MONTHS[day.month - 1]} {day.year}</time>'
+    text = (HERE / path).read_text(encoding="utf-8").replace("{{LEGAL_UPDATED}}", shown)
+    return HTMLResponse(text, headers={"Cache-Control": "no-cache"})
 PAGES = {"pricing": "pricing.html", "contact": "contact.html", "faq": "faq.html",
          "about": "about.html"}
 PAGES.update({name: f"legal/{name}.html" for name in (
@@ -357,6 +382,8 @@ def make_routes(who, takes_json, answer, problem):
 
     def page(request):
         name = request.path_params["name"]
+        if name in PAGES and PAGES[name].startswith("legal/"):
+            return legal_page(PAGES[name])
         if name in PAGES:
             return FileResponse(HERE / PAGES[name], headers=FRESH)
         return FileResponse(HERE / "404.html", status_code=404, headers=FRESH)

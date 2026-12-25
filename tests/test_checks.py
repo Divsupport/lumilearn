@@ -199,3 +199,13 @@ def test_the_same_stripe_message_twice_gives_the_same_answer():
     from pay import plan_facts
     subs = [_sub("active", "year")]
     assert plan_facts(subs) == plan_facts(subs)
+
+
+def test_legal_date_moves_on_the_15th_of_every_month():
+    from datetime import date
+    from extra import legal_date
+    assert legal_date(date(2026, 12, 14)) == date(2026, 11, 15)
+    assert legal_date(date(2026, 12, 15)) == date(2026, 12, 15)
+    assert legal_date(date(2026, 12, 31)) == date(2026, 12, 15)
+    assert legal_date(date(2027, 1, 3)) == date(2026, 12, 15)     # across the new year
+    assert legal_date(date(2027, 3, 1)) == date(2027, 2, 15)
