@@ -38,7 +38,8 @@
           <li>Practice cards that remember your mistakes</li>
           <li>Your score after every quiz</li>
         </ul>
-        <a class="btn ghost wide" href="/#join">Start for free</a>
+        <a class="btn ghost wide" id="free" href="/#join">Start for free</a>
+        <div id="free-note"></div>
       </div>
       <div class="price best">
         <span class="ribbon">Most popular</span>
@@ -140,6 +141,20 @@ Site.me.then(({ app, user }) => {
   });
   buy.textContent = label();
   if (!user) return;
+  const free = document.getElementById("free");
+  if (user.plan === "pro") {                         // Premium members stay Premium: no "Free" click
+    free.textContent = "You are Premium";
+    free.onclick = e => {
+      e.preventDefault();
+      const note = document.getElementById("free-note");
+      note.replaceChildren(Object.assign(document.createElement("p"), { className: "note good",
+        textContent: "You are Premium, so you have everything Free has and more. "
+          + "You only go back to Free if your Premium ends." }));
+    };
+  } else {
+    free.textContent = "You are on Free · Open the app";
+    free.href = "/";
+  }
   const gift = Site.offerBanner(app, user);
   if (gift) document.getElementById("gift").append(gift);
   buy.onclick = e => { e.preventDefault(); Site.goPremium(app, buy, document.getElementById("buy-note"), plan); };

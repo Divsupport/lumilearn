@@ -29,7 +29,15 @@ CREATE TABLE IF NOT EXISTS profiles (
     daily_goal text NOT NULL,
     news_ok boolean NOT NULL DEFAULT false,
     parent_ok boolean NOT NULL DEFAULT false,
-    created timestamptz NOT NULL DEFAULT now())
+    created timestamptz NOT NULL DEFAULT now());
+ALTER TABLE profiles ALTER COLUMN gender DROP NOT NULL;
+ALTER TABLE profiles ALTER COLUMN birth_country DROP NOT NULL;
+ALTER TABLE profiles ALTER COLUMN origin_country DROP NOT NULL;
+ALTER TABLE profiles ALTER COLUMN language DROP NOT NULL;
+ALTER TABLE profiles ALTER COLUMN level DROP NOT NULL;
+ALTER TABLE profiles ALTER COLUMN subject DROP NOT NULL;
+ALTER TABLE profiles ALTER COLUMN heard_from DROP NOT NULL;
+ALTER TABLE profiles ALTER COLUMN daily_goal DROP NOT NULL
 """
 
 SKIP = "Prefer not to say"
@@ -65,39 +73,20 @@ COUNTRIES = [
     "Venezuela", "Vietnam", "Yemen", "Zambia", "Zimbabwe",
 ]
 
+# Only 5 short questions (members said the old form was too long): name, age, country,
+# who they are, why they came.
 # name: (label, the allowed answers, may they skip it?)
 QUESTIONS = {
     "age_range": ("Your age", ["Under 16", "16–17", "18–24", "25–34", "35–44", "45–54", "55–64",
                                "65 or more"], False),
-    "gender": ("Gender", ["Female", "Male", "Non-binary", "Other"], True),
     "country": ("Country where you live now", COUNTRIES, False),
-    "birth_country": ("Country of birth", COUNTRIES, True),
-    "origin_country": ("Country of origin (nationality)", COUNTRIES, True),
-    "language": ("Your main language", [
-        "English", "French", "Spanish", "Portuguese", "German", "Italian", "Dutch", "Arabic",
-        "Chinese", "Hindi", "Bengali", "Urdu", "Russian", "Ukrainian", "Polish", "Romanian",
-        "Turkish", "Persian", "Japanese", "Korean", "Vietnamese", "Indonesian", "Swahili",
-        "Yoruba", "Igbo", "Hausa", "Amharic", "Wolof", "Lingala", "Other"], False),
     "occupation": ("I am a…", [
         "High school student", "University student", "Teacher or trainer", "Working professional",
         "Job seeker", "Parent helping my child", "Self-learner", "Other"], False),
-    "level": ("Highest level of study", [
-        "Primary school", "Secondary / high school", "Vocational training", "Bachelor's degree",
-        "Master's degree", "PhD / doctorate", "Other"], False),
-    "subject": ("What do you study or work on?", [
-        "Medicine and health", "Nursing", "Law", "Business and management", "Economics and finance",
-        "Computer science and IT", "Engineering", "Mathematics", "Physics and chemistry",
-        "Biology", "Languages", "History and geography", "Arts and design", "Social sciences",
-        "Education", "Exam preparation (general)", "Other"], False),
     "reason": ("Why are you here?", [
         "Pass an exam", "Understand my courses better", "Learn a new skill",
         "Prepare for a job interview or certification", "Make quizzes for my students",
         "Help my child study", "Just curious", "Other"], False),
-    "heard_from": ("How did you hear about LumiLearn?", [
-        "Google search", "TikTok", "Instagram", "YouTube", "Facebook", "LinkedIn", "X (Twitter)",
-        "WhatsApp", "A friend", "My school or teacher", "An AI assistant", "Other"], False),
-    "daily_goal": ("How long do you want to study each day?", [
-        "5 minutes", "15 minutes", "30 minutes", "1 hour or more"], False),
 }
 FIELDS = ["full_name"] + list(QUESTIONS) + ["news_ok", "parent_ok"]
 
