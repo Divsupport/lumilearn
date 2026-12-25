@@ -132,10 +132,11 @@ Site.me.then(({ app, user }) => {
     document.getElementById("bill-year").remove();
     document.querySelector("[data-year-row]").remove();
   }
-  bills.forEach(b => b.onclick = () => {
+  bills.forEach(b => b.onclick = () => {           // click a plan: choose it AND go to pay
     plan = b.dataset.plan;
     bills.forEach(x => x.setAttribute("aria-checked", String(x === b)));
     buy.textContent = label();
+    buy.click();
   });
   buy.textContent = label();
   if (!user) return;

@@ -265,6 +265,7 @@ function showDoor() {
      ["trophy", "Scores like 8 / 10"], ["messages", "Ask Lumi anything"]]));
   const wrap = make("div", null, { className: "wrap lift" }), grid = make("div", null, { className: "grid" });
   const c = card("auth-2fa", "Welcome to LumiLearn", "Free to start. No card needed.");
+  c.querySelector("h2 .icon").remove();             // no "2FA" badge next to the title
   c.id = "join";
   const params = new URLSearchParams(location.search);
   const why = params.get("bye") === "idle"
@@ -440,7 +441,8 @@ function prices() {
     { style: "opacity:.85" }));
   const pl = make("ul"); ["Unlimited uploads and questions", `Files up to ${app.max_mb_pro} MB`,
     "Cancel any time"].forEach(t => pl.append(make("li", t))); pro.append(pl);
-  if (app.can_pay_year) pro.append(make("p", `Or ${app.price_year} (${app.year_save})`, { className: "small" }));
+  if (app.can_pay_year) pro.append(make("p", `Or ${app.price_year} (${app.year_save})`,
+    { style: "color:#fff;opacity:.9;font-weight:700;margin:0 0 14px" }));
   pro.append(make("a", "See all the details", { href: "/pricing", className: "btn gold wide" }));
   p.append(free, pro);
   return p;
