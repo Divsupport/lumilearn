@@ -1,8 +1,9 @@
 """extra.py - things only LumiLearn needs: courses, quiz cards, scores, contact messages,
 and the other pages of the site (pricing, FAQ, about, contact)."""
+import json
 import os
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from starlette.responses import FileResponse, Response
@@ -298,6 +299,59 @@ def make_routes(who, takes_json, answer, problem):
             "Content-Disposition": "inline; filename*=UTF-8''" + quote(row["name"]),
             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
+    # GDPR access and portability: everything we hold about you, as one JSON file.
+    # Left out on purpose: the password hash, login codes, session and ad tokens, file bytes.
+    MY_DATA = {
+        "profile": "SELECT * FROM profiles WHERE user_id = %s",
+        "documents": "SELECT id, name, kind, pieces, created FROM documents WHERE user_id = %s",
+        "jobs": "SELECT id, action, inputs, status, result, error, created, finished "
+                "FROM jobs WHERE user_id = %s ORDER BY id",
+        "practice_cards": "SELECT * FROM cards WHERE user_id = %s ORDER BY id",
+        "quiz_answers": "SELECT * FROM answers WHERE user_id = %s ORDER BY id",
+        "scores": "SELECT * FROM scores WHERE user_id = %s ORDER BY id",
+        "activity": "SELECT action, detail, at FROM activity WHERE user_id = %s ORDER BY id",
+        "contact_messages": "SELECT * FROM messages WHERE user_id = %s ORDER BY id",
+        "ai_usage": "SELECT feature, model, job_id, tokens_in, tokens_out, cost_reported, "
+                    "cost_estimated, ok, at FROM ai_usage WHERE user_id = %s ORDER BY id",
+        "ads_watched": "SELECT kind, started, done FROM ads WHERE user_id = %s ORDER BY started",
+    }
+    HIDDEN = {"password", "failed", "ask_profile"}
+
+    def my_data(request):
+        user = who(request)
+        if not user:
+            return problem("Please log in first.", 401)
+        out = {"exported_at": datetime.now(timezone.utc).isoformat(),
+               "account": {k: v for k, v in user.items() if k not in HIDDEN and k != "stale"}}
+        for name, sql in MY_DATA.items():
+            try:
+                out[name] = db.many(sql, user["id"])
+            except Exception:                         # a table this project does not have
+                out[name] = []
+        body = json.dumps(out, default=str, ensure_ascii=False, indent=2)
+        return Response(body, media_type="application/json", headers={
+            "Content-Disposition": f'attachment; filename="lumilearn-my-data-{date.today()}.json"',
+            "Cache-Control": "private, no-store"})
+
+    def news_choice(request, data):
+        """Say yes or no to study tips by email (withdrawing consent must be as easy as giving it)."""
+        user = who(request)
+        if not user:
+            return problem("Please log in first.", 401)
+        on = data.get("on") is True
+        if not db.do("UPDATE profiles SET news_ok = %s WHERE user_id = %s", on, user["id"]):
+            return problem("Please fill in \"About you\" first.")
+        import track
+        track.note(user["id"], user["email"], "privacy", "tips by email: " + ("yes" if on else "no"))
+        return answer({"news_ok": on})
+
+    def privacy_info(request):
+        user = who(request)
+        if not user:
+            return problem("Please log in first.", 401)
+        row = db.one("SELECT news_ok FROM profiles WHERE user_id = %s", user["id"])
+        return answer({"news_ok": row["news_ok"] if row else None})
+
     # ---------- the other pages of the site ----------
     FRESH = {"Cache-Control": "no-cache"}         # "browser: always check for a newer version first"
 
@@ -339,6 +393,8 @@ def make_routes(who, takes_json, answer, problem):
             Route("/api/contact", takes_json(contact), methods=["POST"]),
             Route("/api/documents", documents),
             Route("/api/current-course", current_course),
+            Route("/api/my-data", my_data), Route("/api/privacy", privacy_info),
+            Route("/api/privacy/news", takes_json(news_choice), methods=["POST"]),
             Route("/api/documents/{id:int}/delete", takes_json(delete_document), methods=["POST"]),
             Route("/api/documents/{id:int}/file", document_file),
             Route("/site.css", css), Route("/site.js", js), Route("/lang.js", lang_js),

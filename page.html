@@ -486,7 +486,7 @@ function showApp() {
   const grid = make("div", null, { className: "grid" });
   const left = make("div", null, { className: "col" }), right = make("div", null, { className: "col" });
   left.append(uploadCard(), tutorCard(), progressCard(), tipCard());
-  right.append(practiceCard(), accountCard(), jobsCard());
+  right.append(practiceCard(), accountCard(), privacyCard(), jobsCard());
   grid.append(left, right); wrap.append(grid); main.append(wrap);
 }
 
@@ -1286,6 +1286,46 @@ function tipCard() {
 }
 
 // ---------- plan, log out, delete ----------
+// Privacy and your data: download, tips by email, cookies, cancel, delete (GDPR rights in one place).
+function privacyCard() {
+  const c = card("lock", "Privacy and your data", "See, download or delete what LumiLearn keeps about you.");
+  const list = make("div", null, { style: "display:grid;gap:10px;margin-top:12px" });
+  const download = iconed("a", "arrow-up", "Download my data (JSON file)",
+    { className: "btn ghost", href: "/api/my-data", download: "" });
+  list.append(download);
+  const tips = make("label", null, { className: "check", hidden: true });
+  const tipsBox = make("input", null, { type: "checkbox" }), tipsNote = make("div");
+  tips.append(tipsBox, make("span", "Send me study tips and news by email"));
+  list.append(tips, tipsNote);
+  call("/api/privacy").then(({ news_ok }) => {
+    if (news_ok === null) return;                   // no "About you" form yet
+    tipsBox.checked = news_ok; tips.hidden = false;
+  }).catch(() => {});
+  tipsBox.onchange = () => attempt(tipsBox, tipsNote, async () => {
+    const { news_ok } = await send("/api/privacy/news", { on: tipsBox.checked });
+    tipsNote.replaceChildren(note(news_ok ? "You will get tips by email." : "No more tips by email.", "good"));
+  });
+  const errors = make("div");
+  if (user.plan === "pro" && app.can_pay) {
+    const cancel = make("button", "Cancel or change my subscription", { className: "btn ghost", type: "button" });
+    cancel.onclick = () => Site.goPremium(app, cancel, errors);
+    list.append(cancel);
+  }
+  const links = make("p", null, { className: "small", style: "margin:0" });
+  links.append(make("a", "Cookie settings", { href: "/cookies#your-choices" }), " · ",
+    make("a", "Privacy Policy", { href: "/privacy" }), " · ");
+  const bye = make("a", "Delete my account", { href: "#plan" });
+  bye.onclick = e => {                              // the delete form lives in "Your plan"
+    e.preventDefault();
+    document.getElementById("plan")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.querySelector("#plan button.link")?.click();
+  };
+  links.append(bye);
+  list.append(errors, links);
+  c.append(list);
+  return c;
+}
+
 let accountPlace;
 function accountCard() {
   accountPlace = card(user.plan === "pro" ? "star" : "user-scan", "Your plan");
