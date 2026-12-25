@@ -89,7 +89,7 @@ def answer_part(items, pieces, finders, mode, k, use_judge):
     from evals import judge
     finder = finders.get(mode) or Search([p["text"] for p in pieces], mode)
     cases = []
-    for n, item in enumerate(items, 1):
+    for item in items:
         start = time.perf_counter()
         found = [pieces[i] for i, _ in finder.find(item["question"], k)]
         retrieval_ms = (time.perf_counter() - start) * 1000

@@ -22,7 +22,7 @@ ON_MY_MAC = "11434" in ADDRESS
 ON_OPENROUTER = "openrouter.ai" in ADDRESS
 
 # who is asking right now? (feature, member, job) - set by the worker with tagged(...)
-_who = contextvars.ContextVar("ai_who", default={})
+_who = contextvars.ContextVar("ai_who", default=None)
 
 
 @contextmanager
@@ -43,7 +43,7 @@ def ask(question, model=None, **extra):
         extra["reasoning_effort"] = "none"  # answer straight away, no long thinking
     if ON_OPENROUTER:
         extra["extra_body"] = {"usage": {"include": True}}  # "please tell me the real cost"
-    who = _who.get()
+    who = _who.get() or {}
     start = time.time()
     try:
         reply = client.chat.completions.create(

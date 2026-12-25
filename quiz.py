@@ -57,7 +57,6 @@ def make_quiz(pieces, how_many=5):
         q = make_question(piece)
         if q and q["question"] not in [x["question"] for x in questions]:
             questions.append(q)
-            print("made question", len(questions), "from", q["where"])
     return questions
 
 
