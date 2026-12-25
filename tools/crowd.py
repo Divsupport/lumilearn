@@ -1,5 +1,5 @@
 """crowd.py - pretend that many people use the app at the same time.
-Run: uv run crowd.py 100 http://localhost:8001
+Run (from the main folder): uv run tools/crowd.py 100 http://localhost:8001
 The app must be in pretend mode (PRETEND_SECONDS=2), so no real AI and no cost.
 
 Our app asks for an email code at log in, and robots cannot read emails.
@@ -10,8 +10,11 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # so it finds job.py in the main folder
 
 import job
 

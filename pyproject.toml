@@ -26,6 +26,8 @@ dev = [
 
 [tool.pytest.ini_options]
 python_files = ["test_checks.py"]
+testpaths = ["tests"]
+pythonpath = ["."]                # the tests import the app files from the main folder
 
 # on a server without a graphics card, use the small version of torch
 [[tool.uv.index]]
