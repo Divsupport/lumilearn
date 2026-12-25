@@ -163,6 +163,8 @@ def me(request):
              "max_mb": MAX_MB_PRO, "max_mb_free": MAX_MB_FREE, "max_mb_pro": MAX_MB_PRO,
              "free_max_questions": FREE_MAX_QUESTIONS, "pro_max_questions": PRO_MAX_QUESTIONS,
              "intro_price": job.INTRO_PRICE, "offer_hours": OFFER_HOURS,
+             "price_year": job.PRICE_YEAR, "year_monthly": job.YEAR_MONTHLY,
+             "year_save": job.YEAR_SAVE, "can_pay_year": pay.YEAR_READY,
              "google": auth.GOOGLE_READY, "idle_minutes": IDLE, "cards": hasattr(job, "CARDS")}
     if not user:
         return answer({"app": about, "user": None})
@@ -182,6 +184,8 @@ def me(request):
             questions_in = wait_seconds(line, user["id"], "ask")
     return answer({"app": about, "user": {
         "email": user["email"], "plan": user["plan"], "google": user["google"],
+        "plan_interval": user.get("plan_interval"), "plan_cancels": user.get("plan_cancels"),
+        "plan_renews": user["plan_renews"].isoformat() if user.get("plan_renews") else None,
         "left": uploads, "uploads_left": uploads, "questions_left": questions,
         "uploads_total": all_uploads, "questions_total": all_questions,
         "tomorrow_in": tomorrow_in, "questions_in": questions_in, "offer_left": offer_left(user), "ads": ads,
@@ -316,17 +320,29 @@ def download(request):
 
 # ---------- money ----------
 
-def go_pay(request):
+async def go_pay(request):
+    """Go Premium. The message may say {"plan": "year"}; anything else means monthly."""
+    try:
+        data = await request.json()
+    except ValueError:
+        data = {}
+    plan = "year" if isinstance(data, dict) and data.get("plan") == "year" else "month"
+    return await run_in_threadpool(start_paying, request, plan)
+
+
+def start_paying(request, plan):
     user = who(request)
     if not user:
         return problem("Please log in first.", 401)
     if not pay.READY:
         return problem("Payments are not switched on yet.")
+    if plan == "year" and not pay.YEAR_READY:
+        return problem("The yearly plan is not switched on yet. Try monthly.")
     if user["plan"] == "pro":
         return answer({"url": pay.manage_page(user)})
     # in the first hours after sign up, Stripe gets the welcome discount
-    track.note(user["id"], user["email"], "pay")
-    return answer({"url": pay.pay_page(user, intro=offer_left(user) > 0)})
+    track.note(user["id"], user["email"], "pay", plan)
+    return answer({"url": pay.pay_page(user, intro=offer_left(user) > 0, plan=plan)})
 
 
 def check_paid(request):

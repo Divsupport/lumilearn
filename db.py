@@ -24,6 +24,12 @@ CREATE TABLE IF NOT EXISTS users (
     stripe_customer text UNIQUE,
     created timestamptz NOT NULL DEFAULT now());
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_interval text;       -- 'month' or 'year'
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_price text;          -- the Stripe price id
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_status text;         -- active, trialing, canceled...
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_renews timestamptz;  -- next payment (or the end)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_cancels boolean NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS sessions (
     token text PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,

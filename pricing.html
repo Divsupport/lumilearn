@@ -43,7 +43,17 @@
       <div class="price best">
         <span class="ribbon">Most popular</span>
         <h3 class="doorhead"><i class="ic" style="--src:url(/icons/star.svg)" aria-hidden="true"></i><span>Premium</span></h3>
-        <div class="big"><span data-price>9.99 €</span> <small data-per>per month</small></div>
+        <div class="billing" role="radiogroup" aria-label="How do you want to pay?">
+          <button type="button" class="bill" role="radio" aria-checked="true" data-plan="month">
+            <span class="bill-name">Monthly</span>
+            <span class="bill-price"><b data-price>9.99 €</b> <small>per month</small></span>
+          </button>
+          <button type="button" class="bill" role="radio" aria-checked="false" data-plan="year" id="bill-year">
+            <span class="bill-name">Yearly <span class="save" data-year-save>Save 33%</span></span>
+            <span class="bill-price"><b data-price-year>79.99 €</b> <small>per year</small></span>
+            <span class="bill-note">Only <span data-year-monthly>6.67 €</span> a month</span>
+          </button>
+        </div>
         <p style="opacity:.85">Unlimited uploads and questions. For serious learners.</p>
         <ul>
           <li>Unlimited uploads and questions</li>
@@ -52,10 +62,10 @@
           <li>Up to 15 questions in every quiz</li>
           <li>Cancel any time, no questions asked</li>
         </ul>
-        <a class="btn gold wide" id="buy" href="/#join">Go Premium</a>
+        <a class="btn gold wide" id="buy" href="/#join">Go Premium · Monthly</a>
         <div id="buy-note"></div>
         <p class="small" style="color:#e4e0ff;margin:12px 0 0"><i class="ic" style="--src:url(/icons/gift.svg)" aria-hidden="true"></i> New members: only <span data-intro>4.99 €</span>
-          for the first month if you buy in the first <span data-offer-hours>2</span> hours.</p>
+          for the first month of the monthly plan if you buy in the first <span data-offer-hours>2</span> hours.</p>
       </div>
     </div>
 
@@ -74,7 +84,7 @@
         <tr><td>Smart practice cards</td><td class="yes"><i class="ic" style="--src:url(/icons/check.svg)" aria-hidden="true"></i></td><td class="yes"><i class="ic" style="--src:url(/icons/check.svg)" aria-hidden="true"></i></td></tr>
         <tr><td>Your quiz scores and progress</td><td class="yes"><i class="ic" style="--src:url(/icons/check.svg)" aria-hidden="true"></i></td><td class="yes"><i class="ic" style="--src:url(/icons/check.svg)" aria-hidden="true"></i></td></tr>
         <tr><td>Priority in the line</td><td class="no"><i class="ic" style="--src:url(/icons/x.svg)" aria-hidden="true"></i></td><td class="yes"><i class="ic" style="--src:url(/icons/check.svg)" aria-hidden="true"></i></td></tr>
-        <tr><td>Price</td><td>0 €</td><td><b><span data-price>9.99 €</span></b> <span data-per class="small">per month</span></td></tr>
+        <tr><td>Price</td><td>0 €</td><td><b><span data-price>9.99 €</span></b> <span data-per class="small">per month</span><span data-year-row><br>or <b data-price-year>79.99 €</b> <span class="small">per year</span></span></td></tr>
       </table>
     </div>
 
@@ -114,12 +124,24 @@
 <script>
 // logged in? Show the welcome gift, and the button goes straight to the Stripe payment page
 Site.me.then(({ app, user }) => {
+  const buy = document.getElementById("buy"), bills = [...document.querySelectorAll(".bill")];
+  let plan = "month";
+  const label = () => user && user.plan === "pro" ? "You are Premium · Manage"
+    : plan === "year" ? "Go Premium · Yearly" : "Go Premium · Monthly";
+  if (!app.can_pay_year) {                                // no yearly Stripe price yet: monthly only
+    document.getElementById("bill-year").remove();
+    document.querySelector("[data-year-row]").remove();
+  }
+  bills.forEach(b => b.onclick = () => {
+    plan = b.dataset.plan;
+    bills.forEach(x => x.setAttribute("aria-checked", String(x === b)));
+    buy.textContent = label();
+  });
+  buy.textContent = label();
   if (!user) return;
   const gift = Site.offerBanner(app, user);
   if (gift) document.getElementById("gift").append(gift);
-  const buy = document.getElementById("buy");
-  if (user.plan === "pro") { buy.textContent = "You are Premium · Manage"; }
-  buy.onclick = e => { e.preventDefault(); Site.goPremium(app, buy, document.getElementById("buy-note")); };
+  buy.onclick = e => { e.preventDefault(); Site.goPremium(app, buy, document.getElementById("buy-note"), plan); };
 });
 </script>
 </body>

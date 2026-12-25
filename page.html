@@ -440,6 +440,7 @@ function prices() {
     { style: "opacity:.85" }));
   const pl = make("ul"); ["Unlimited uploads and questions", `Files up to ${app.max_mb_pro} MB`,
     "Cancel any time"].forEach(t => pl.append(make("li", t))); pro.append(pl);
+  if (app.can_pay_year) pro.append(make("p", `Or ${app.price_year} (${app.year_save})`, { className: "small" }));
   pro.append(make("a", "See all the details", { href: "/pricing", className: "btn gold wide" }));
   p.append(free, pro);
   return p;
@@ -1294,6 +1295,12 @@ function fillAccount() {
   c.replaceChildren(h);
   if (user.plan === "pro") {
     c.append(make("p", "Premium: unlimited uploads and questions. Thank you!"));
+    if (user.plan_interval) {
+      const when = user.plan_renews && new Date(user.plan_renews).toLocaleDateString();
+      const kind = user.plan_interval === "year" ? "Yearly plan" : "Monthly plan";
+      c.append(make("p", when ? `${kind} · ${user.plan_cancels ? "ends on" : "renews on"} ${when}` : kind,
+        { className: "small" }));
+    }
   } else {
     c.append(make("p", "Free plan. Here is what you have left today:", { className: "small" }));
     const meter = (label, left, all) => {
@@ -1313,6 +1320,12 @@ function fillAccount() {
       { className: user.plan === "pro" ? "btn ghost" : "btn gold" });
     b.onclick = () => Site.goPremium(app, b, errors);
     row.append(b);
+    if (user.plan !== "pro" && app.can_pay_year) {
+      const y = make("button", `Yearly · ${app.price_year.split(" per ")[0]} (${app.year_save})`,
+        { className: "btn ghost" });
+      y.onclick = () => Site.goPremium(app, y, errors, "year");
+      row.append(y);
+    }
   } else if (user.plan !== "pro") {
     const soon = make("p", `Premium (unlimited) is coming soon: ${app.price}. `, { className: "small" });
     soon.append(make("a", "See Pricing", { href: "/pricing" }));

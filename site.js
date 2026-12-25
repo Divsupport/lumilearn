@@ -235,14 +235,14 @@ function secretBox(input) {                       // a password box with an eye 
 }
 
 // ---------- Go Premium: open the Stripe payment page ----------
-async function goPremium(app, button, place) {
+async function goPremium(app, button, place, plan = "month") {
   if (!app.can_pay) {
     place.replaceChildren(note("Payments are not switched on yet. Come back soon!", "warn"));
     return;
   }
   await attempt(button, place, async () => {
     button.textContent = "Opening the safe payment page…";
-    location.href = (await send("/api/pay")).url;
+    location.href = (await send("/api/pay", { plan })).url;
   });
 }
 
@@ -411,5 +411,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.querySelectorAll("[data-max-mb]").forEach(e => { e.textContent = app.max_mb_pro || 100; });
   document.querySelectorAll("[data-max-mb-free]").forEach(e => { e.textContent = app.max_mb_free || 30; });
   document.querySelectorAll("[data-intro]").forEach(e => { e.textContent = app.intro_price || "4.99 €"; });
+  const [yearCost] = (app.price_year || "79.99 € per year").split(" per ");
+  document.querySelectorAll("[data-price-year]").forEach(e => { e.textContent = yearCost; });
+  document.querySelectorAll("[data-year-monthly]").forEach(e => { e.textContent = app.year_monthly || "6.67 €"; });
+  document.querySelectorAll("[data-year-save]").forEach(e => { e.textContent = app.year_save || "Save 33%"; });
   document.querySelectorAll("[data-offer-hours]").forEach(e => { e.textContent = app.offer_hours || 2; });
 });

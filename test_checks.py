@@ -154,3 +154,48 @@ def test_learn_more_links_are_built_by_the_code_not_the_ai():
     links = learn_more_links(["learning rate", "<script>x</script>", "Learning Rate", "ab"])
     assert [l["topic"] for l in links] == ["learning rate", "scriptxscript"]
     assert links[0]["url"] == "https://en.wikipedia.org/w/index.php?search=learning%20rate"
+
+
+# ---------- Premium Monthly and Premium Annual ----------
+def _sub(status, interval, created=1, ends=1800000000, cancel=False):
+    return {"status": status, "created": created, "cancel_at_period_end": cancel, "cancel_at": None,
+            "items": {"data": [{"price": {"id": f"price_{interval}", "recurring": {"interval": interval}},
+                                "current_period_end": ends}]}}
+
+
+def test_a_yearly_subscription_gives_premium_and_says_year():
+    from pay import plan_facts
+    f = plan_facts([_sub("active", "year", ends=1830000000)])
+    assert f["plan"] == "pro" and f["interval"] == "year" and f["renews"] == 1830000000
+    assert f["price"] == "price_year" and f["cancels"] is False
+
+
+def test_a_monthly_subscription_still_works_the_same():
+    from pay import plan_facts
+    f = plan_facts([_sub("active", "month")])
+    assert f["plan"] == "pro" and f["interval"] == "month"
+
+
+def test_cancelled_but_paid_keeps_premium_until_the_end_date():
+    from pay import plan_facts
+    f = plan_facts([_sub("active", "year", cancel=True)])
+    assert f["plan"] == "pro" and f["cancels"] is True
+
+
+def test_ended_or_unpaid_subscriptions_mean_free():
+    from pay import plan_facts
+    assert plan_facts([_sub("canceled", "year")])["plan"] == "free"
+    assert plan_facts([_sub("past_due", "month")])["plan"] == "free"
+    assert plan_facts([])["plan"] == "free"
+
+
+def test_switching_plans_the_newest_live_subscription_wins():
+    from pay import plan_facts
+    f = plan_facts([_sub("canceled", "month", created=1), _sub("active", "year", created=2)])
+    assert f["interval"] == "year"
+
+
+def test_the_same_stripe_message_twice_gives_the_same_answer():
+    from pay import plan_facts
+    subs = [_sub("active", "year")]
+    assert plan_facts(subs) == plan_facts(subs)

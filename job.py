@@ -7,6 +7,9 @@ NAME, EMOJI, COLOR = "LumiLearn", "", "#5b4bd6"
 TAGLINE = "Turn any course into a quiz that remembers your mistakes."
 WARNING = "AI can be wrong. Check the page it shows you."
 PRICE = "9.99 € per month"
+PRICE_YEAR = "79.99 € per year"   # the real numbers are the Stripe prices
+YEAR_MONTHLY = "6.67 €"           # 79.99 / 12
+YEAR_SAVE = "Save 33%"            # 12 x 9.99 = 119.88 €. 79.99 is 33% less
 INTRO_PRICE = "4.99 €"   # the welcome gift text. The real number is INTRO_PRICE_CENTS
 CARDS = True          # show the "Practice today" box
 

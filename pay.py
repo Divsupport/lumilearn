@@ -6,16 +6,17 @@ import time
 
 import requests
 
-import db
-
 KEY = os.getenv("STRIPE_KEY") or ""
-PRICE = os.getenv("STRIPE_PRICE") or ""
+PRICE = os.getenv("STRIPE_PRICE") or ""              # Premium Monthly (9.99 € a month)
+PRICE_YEAR = os.getenv("STRIPE_PRICE_YEAR") or ""    # Premium Annual (79.99 € a year)
 WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET") or ""
 STRIPE = os.getenv("STRIPE_ADDRESS") or "https://api.stripe.com"
 SITE = os.getenv("SITE_URL") or "http://localhost:8000"
 READY = bool(KEY and PRICE)        # the webhook secret is for the live server (Step 53)
 INTRO_CENTS = int(os.getenv("INTRO_PRICE_CENTS") or 499)   # welcome gift: 4.99 € first month
 INTRO_READY = READY and INTRO_CENTS > 0
+YEAR_READY = READY and bool(PRICE_YEAR)
+LIVE = ("active", "trialing")                         # a subscription that gives Premium today
 
 
 def stripe(method, path, **data):
@@ -29,6 +30,7 @@ def stripe(method, path, **data):
 
 def customer_of(user):
     """Every member gets one customer number at Stripe."""
+    import db                     # here, so the tests can read this file without a database
     if user["stripe_customer"]:
         return user["stripe_customer"]
     new = stripe("POST", "customers", email=user["email"],
@@ -52,14 +54,28 @@ def welcome_coupon():
                       duration="once", name="Welcome gift: first month")["id"]
 
 
-def pay_page(user, intro=False):
+def live_subscriptions(customer):
+    """The subscriptions of this customer that still give Premium today."""
+    subs = stripe("GET", "subscriptions", customer=customer, status="all", limit=20)["data"]
+    return [s for s in subs if s["status"] in LIVE]
+
+
+def pay_page(user, intro=False, plan="month"):
     """The page where a member types their bank card. It is Stripe's page, not ours.
-    intro=True: new members in their first hours get the welcome gift."""
-    extra = {"discounts[0][coupon]": welcome_coupon()} if intro and INTRO_READY else {}
+    plan="month" (9.99 € a month) or "year" (79.99 € a year).
+    intro=True: new members in their first hours get the welcome gift (monthly plan only)."""
+    customer = customer_of(user)
+    if live_subscriptions(customer):         # already paying (maybe in another tab): no 2nd subscription
+        return manage_page(user)
+    yearly = plan == "year" and YEAR_READY
+    extra = {"discounts[0][coupon]": welcome_coupon()} if intro and INTRO_READY and not yearly else {}
     return stripe("POST", "checkout/sessions", mode="subscription",
-                  customer=customer_of(user), success_url=SITE + "/?paid=yes",
-                  cancel_url=SITE + "/",
-                  **{"line_items[0][price]": PRICE, "line_items[0][quantity]": 1}, **extra)["url"]
+                  customer=customer, success_url=SITE + "/?paid=yes",
+                  cancel_url=SITE + "/pricing",
+                  **{"line_items[0][price]": PRICE_YEAR if yearly else PRICE,
+                     "line_items[0][quantity]": 1,
+                     "metadata[plan]": "year" if yearly else "month",
+                     "subscription_data[metadata][user_id]": user["id"]}, **extra)["url"]
 
 
 def manage_page(user):
@@ -80,12 +96,31 @@ def really_from_stripe(body, header):
     return any(hmac.compare_digest(right, s) for s in stamps)
 
 
+def plan_facts(subs):
+    """From Stripe's list: the plan to give, monthly or yearly, when it renews, if it is cancelled.
+    Always the whole truth from Stripe, so the same message twice changes nothing."""
+    live = [s for s in subs if s["status"] in LIVE]
+    if not live:
+        last = max(subs, key=lambda s: s.get("created") or 0, default=None)
+        return {"plan": "free", "interval": None, "price": None, "renews": None, "cancels": False,
+                "status": last["status"] if last else None}
+    s = max(live, key=lambda s: s.get("created") or 0)              # the newest one that pays
+    item = (s.get("items") or {}).get("data", [{}])[0]
+    price = item.get("price") or {}
+    ends = s.get("current_period_end") or item.get("current_period_end")   # older / newer Stripe
+    return {"plan": "pro", "interval": (price.get("recurring") or {}).get("interval"),
+            "price": price.get("id"), "renews": ends, "status": s["status"],
+            "cancels": bool(s.get("cancel_at_period_end") or s.get("cancel_at"))}
+
+
 def refresh_plan(customer):
-    """Ask Stripe: is this customer paying today? Then write it down."""
+    """Ask Stripe: is this customer paying today, and how? Then write it down."""
+    import db
     subs = stripe("GET", "subscriptions", customer=customer, status="all", limit=20)["data"]
-    paying = any(s["status"] in ("active", "trialing") for s in subs)
-    db.do("UPDATE users SET plan = %s WHERE stripe_customer = %s",
-          "pro" if paying else "free", customer)
+    f = plan_facts(subs)
+    db.do("UPDATE users SET plan = %s, plan_interval = %s, plan_price = %s, plan_status = %s, "
+          "plan_renews = to_timestamp(%s), plan_cancels = %s WHERE stripe_customer = %s",
+          f["plan"], f["interval"], f["price"], f["status"], f["renews"], f["cancels"], customer)
 
 
 def stop_paying(user):
